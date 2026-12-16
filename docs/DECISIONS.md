@@ -14,6 +14,30 @@ When a decision is reversed, add a new entry that points back to the old one rat
 
 ---
 
+## 2026-12-16
+
+### Clean test set: 1,000 fixed boards relabeled with 32 games per group
+- **Decision:** before more model work, build a clean test set. `clean_test_set.py` draws 1,000 random fast-labeled boards (sample seed 12345) into `splits/clean_test_seeds.txt` (tracked in git, unlike `data/`, so every machine uses the same list; the script refuses to overwrite it). They get relabeled with `label_breaks.py --seeds splits/clean_test_seeds.txt --games 32`. These boards are always left out of training: `signal_test.py` drops them automatically, and `--clean DIR` scores the model against the 32-game labels.
+- **Alternatives:** keep measuring against 4-game labels only; more 4-game boards; fewer boards with more games (e.g. 500 × 64); use the remaining unlabeled boards instead (none left: the fast run now covers all ~97.7k legal breaks).
+- **Why:** with 4 games per group, binomial noise is ~0.124 of the 0.128 label variance, so the best correlation any model could show is only ~0.18–0.20, and the current model is at ~0.14. Improvements would barely show. At 32 games the noise drops ~8x and the ceiling rises to roughly 0.45–0.5, so model differences become visible. 1,000 boards gives a ±0.06 range on correlation.
+- **Result (2026-12-16):** relabeled on a Spot c2d-highcpu-56 VM in 0.84 h (999 good boards, 1 error; VM and firewall rule deleted after). Against the 32-game labels (label sd 0.141, rough ceiling corr ~0.46): GBM raw positions corr +0.147, pick acc 54.6%; hand-made `diff` +0.243, 59.5%; GBM + score parts + swap **+0.341 [0.285, 0.394], 62.6%**; shuffled control −0.018, 49.0%. The model reaches roughly three quarters of the ceiling and beats the hand score, though the two 95% ranges overlap slightly on 1,000 boards. The "same boards' 4-game label" row (corr +0.41) is inflated because those 4 games are inside the 32; ignore it.
+- **Tradeoff:** ~40 CPU-hours (≈ 4.5 h on the Mac with 9 workers; splits with `--part`). 1,000 boards are removed from training (~1%). Game seeds are `seed*100 + g`, so the first 4 of the 32 games repeat the fast-bot games for those boards; fine because they are never trained on, but the 32-game label is not fully independent of their 4-game label. The ceiling estimate treats games as independent coin flips; shared seeds across groups make the real noise smaller, so the true ceiling is somewhat higher.
+
+### Add hand-made score parts as inputs, and solids↔stripes swap augmentation (boris: "do both")
+- **Decision:** `signal_test.py --score-features` adds `eight_q`, `diff` and every per-group `sol_*` / `str_*` part of the hand-made score to the raw positions. `--swap-aug` adds a copy of each training board with balls 1–7 ↔ 9–15, `sol_*` ↔ `str_*`, and `diff` and the label negated; it also reports a symmetrized prediction `(f(x) − f(swap x)) / 2`.
+- **Alternatives:** raw positions only (learns less than the hand score); geometric augmentation (mirror/rotate), not done yet because the score parts would have to be recomputed for each mirrored board.
+- **Why:** trees can't derive shot geometry from raw x/y; the score parts hand it over. The swap is exact under our rack (one solid and one stripe in the back corners, rest random), so it doubles the data for free.
+- **Result (seed 0, 18,013 held-out boards):** raw 0.068 / 52.7% → raw + swap 0.091 / 53.3% (sym 0.095 / 53.9%) → raw + score parts 0.135 / 55.0% → both 0.146 [0.132, 0.160] / 55.5%. Hand-made `diff` 0.099 / 54.1%; control 0.006 / 49.9%. Both together beat the hand-made score with non-overlapping 95% ranges.
+- **Tradeoff:** the model now depends on the hand-made score code, so the vision pipeline has to run `layout_score.py` on each board before the model can be used. Gains are small in absolute terms because the 4-game labels are so noisy.
+
+### Signal test before any real model: GBM on raw positions vs fast-bot labels
+- **Decision:** `signal_test.py` trains one gradient-boosted regressor (scikit-learn `HistGradientBoostingRegressor`) on raw post-break positions (cue + balls 1–15 x/y, NaN if pocketed, plus a scratch flag) against the fast-bot label (`(wins_solids - wins_stripes) / 4`), on a random 80/20 split by board. It reports held-out correlation, rank correlation and pick accuracy (sign agreement on boards with label ≠ 0), next to the hand-made score's `diff` on the same boards and a control model trained on shuffled labels. Fast-bot labels only; the 2,000 slow-bot labels are not used.
+- **Alternatives:** classify the sign of the label (drops the 27% ties); add the hand-made score features as inputs; symmetry augmentation; a set/graph network.
+- **Why:** the labels are close to coin flips, so first check that any learnable signal exists, cheaply, before choosing features or models. Regression keeps the tie boards and the size of the win margin. Raw positions only, so a positive result can't come from the hand-made score.
+- **Tradeoff:** raw per-ball x/y is a poor input for trees (no notion of geometry or of which balls matter), so a weak result here does not prove the signal is absent. Not yet decided, to bring to boris: feature set for the real baseline, regression vs classification target, and symmetry augmentation (mirror/rotate, and swap solids↔stripes with the label negated).
+- **Result (2026-12-16, seed 0, 18,013 held-out boards):** GBM on raw positions corr +0.068 [+0.053, +0.082], pick acc 52.7%; hand-made `diff` corr +0.099 [+0.085, +0.114], 54.1%; shuffled-label control +0.003, 50.0%. So the labels carry learnable signal, but raw x/y alone learns less than the hand-made score.
+- **For reference:** on all 89,969 fast-labeled boards the hand-made `diff` has correlation +0.095 and pick accuracy 54.2% with the label.
+
 ## 2026-12-15
 
 ### Predict the choice for a specific board, not which group is better overall

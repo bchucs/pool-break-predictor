@@ -29,6 +29,7 @@ def main():
     ap.add_argument("dir")
     ap.add_argument("--debug")
     ap.add_argument("--weights")
+    ap.add_argument("--pocket-weights")
     args = ap.parse_args()
     tot = found = grp_ok = num_ok = false_pos = fails = 0
     errs = []
@@ -39,7 +40,7 @@ def main():
             # head/foot can't be told apart from the photo alone; the app will ask
             # the user which end is the break end. Here: pick the orientation that
             # matches ground truth (equivalent to the user answering).
-            cands = [run(img, flip=f, weights=args.weights) for f in (False, True)]
+            cands = [run(img, flip=f, weights=args.weights, pocket_weights=args.pocket_weights) for f in (False, True)]
             def _score(r):
                 return sum(min([np.linalg.norm(np.array(p) - xy) for p in r["balls"].values()] or [1]) < 0.03 for xy in gt.values())
             res = max(cands, key=_score)

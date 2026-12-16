@@ -14,7 +14,39 @@ uv run python synth.py --n 30 --out out/synth                  # synthetic photo
 uv run python eval_synth.py out/synth --debug out/debug        # accuracy on them
 ```
 
-## Pipeline
+## Training data and models (current plan)
+
+- **Ball detector**: YOLO11, 4 classes (cue, eight, solid, stripe), on the
+  flattened table. `yolo_data.py` builds the data, `train_yolo.py` trains.
+- **Table finder**: YOLO11-pose, one 'table' box + 6 pocket keypoints, on the raw
+  photo. `pocket_data.py` builds the data, `train_yolo.py --pose` trains,
+  `pockets.py` turns keypoints into the warp (no cushion-width guess).
+  Keypoints are named by image position (clockwise from top-left corner, then
+  side pockets by x+y) because the table is 180°-symmetric.
+- Break end isn't needed: the solids/stripes model gets trained with 180° and
+  mirror flips instead.
+
+Training data now comes from pooltool's 3D renderer (`render3d.py`,
+`render3d_data.py`): pooltool's 7-foot table tinted like boris's (blue cloth,
+warm wood), numbered balls, camera nearly overhead with random tilt/distance,
+random backgrounds. Each render gives one pocket sample (raw photo) and one
+ball sample (flattened with the true pockets plus jitter). Exact labels come
+from projecting through the render camera. About 0.13 s per render.
+
+```bash
+# from the repo root (pooltool lives in the root env)
+uv run --with opencv-python-headless python vision/render3d_data.py --n 5000 --out vision/out/data3d
+
+# then train from vision/
+cd vision
+uv run python train_yolo.py out/data3d/pockets/data.yaml --pose --model yolo11n-pose.pt --epochs 80 --name pockets
+uv run python train_yolo.py out/data3d/balls/data.yaml --model yolo11n.pt --epochs 80 --scale 0.15 --name balls
+```
+
+The older 2D painter (`synth.py`, `pocket_data.py`, `yolo_data.py`) still works
+but looks nothing like a real table; it's kept for quick tests only.
+
+## Pipeline (classical baseline)
 
 1. **Table**: segment the cloth by its color, take the convex hull, fit a line
    to the middle of each side (corner pockets chamfer the corners) and
