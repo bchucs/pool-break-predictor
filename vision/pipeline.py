@@ -23,6 +23,7 @@ import numpy as np
 from scipy.optimize import linear_sum_assignment
 
 from balls_ref import BALL_RGB
+from pockets import warp_with_keypoints
 from geometry import (BALL_R_PX, PX_PER_M, SOLIDS, STRIPES, TABLE_L, TABLE_W, WARP_H, WARP_W,
                       px_to_table, to_row)
 
@@ -212,9 +213,11 @@ _YOLO = {}
 
 
 def detect_yolo(warp, weights, conf=0.25, imgsz=640):
-    """YOLO detections -> (dets, ids). Each ball id is used once: boxes are
-    taken in confidence order and a box whose class is already taken stays
-    unassigned."""
+    """YOLO detections (classes cue / eight / solid / stripe) -> (dets, ids).
+
+    The detector doesn't name numbers, so solids get ids 1..7 and stripes
+    9..15 in confidence order; which solid is "the 3" is arbitrary. Boxes past
+    the group's size (two cue balls, an 8th solid) stay unassigned."""
     from ultralytics import YOLO  # only needed with --weights
     if weights not in _YOLO:
         _YOLO[weights] = YOLO(weights)
@@ -225,21 +228,36 @@ def detect_yolo(warp, weights, conf=0.25, imgsz=640):
     xywh = boxes.xywh.cpu().numpy()
     cls = boxes.cls.cpu().numpy().astype(int)
     cf = boxes.conf.cpu().numpy()
-    dets, ids, taken = [], [], set()
+    free = {"cue": ["cue"], "eight": ["8"], "solid": list(SOLIDS), "stripe": list(STRIPES)}
+    dets, ids = [], []
     for i in order:
-        name = model.names[cls[i]]
+        slots = free[model.names[cls[i]]]
         dets.append((float(xywh[i, 0]), float(xywh[i, 1]), float(cf[i])))
-        ids.append(None if name in taken else name)
-        taken.add(name)
+        ids.append(slots.pop(0) if slots else None)
     return dets, ids
 
 
-def run(img, corners=None, flip=False, weights=None):
-    if corners is None:
-        corners, ref = find_corners(img)
+def find_pockets_yolo(img, weights, imgsz=640):
+    """6 pocket keypoints (K0..K5, see pockets.py) from the YOLO-pose table finder."""
+    from ultralytics import YOLO
+    if weights not in _YOLO:
+        _YOLO[weights] = YOLO(weights)
+    r = _YOLO[weights].predict(img, imgsz=imgsz, verbose=False)[0]
+    if r.keypoints is None or len(r.boxes) == 0:
+        raise RuntimeError("table finder found no table")
+    best = int(r.boxes.conf.argmax())
+    return r.keypoints.xy[best].cpu().numpy()
+
+
+def run(img, corners=None, flip=False, weights=None, pocket_weights=None):
+    if pocket_weights:
+        kp = find_pockets_yolo(img, pocket_weights)
+        warp, M = warp_with_keypoints(img, kp, flip)
+        corners = kp
     else:
-        _, ref = cloth_mask(img)
-    warp, M = warp_table(img, corners, flip)
+        if corners is None:
+            corners, _ = find_corners(img)
+        warp, M = warp_table(img, corners, flip)
     if weights:
         dets, ids = detect_yolo(warp, weights)
     else:
@@ -273,11 +291,12 @@ def main():
     ap.add_argument("--corners", help="8 comma-separated numbers: outer cushion corners in the photo")
     ap.add_argument("--flip", action="store_true", help="rotate 180 deg (if head/foot came out swapped)")
     ap.add_argument("--debug", help="write the warped table with labels here")
-    ap.add_argument("--weights", help="YOLO weights (train_yolo.py); default is the classical detector")
+    ap.add_argument("--weights", help="YOLO ball detector weights; default is the classical detector")
+    ap.add_argument("--pocket-weights", help="YOLO-pose table finder weights; default is cloth segmentation")
     args = ap.parse_args()
     img = cv2.imread(args.image)
     corners = None if not args.corners else np.array([float(v) for v in args.corners.split(",")]).reshape(4, 2)
-    res = run(img, corners, args.flip, args.weights)
+    res = run(img, corners, args.flip, args.weights, args.pocket_weights)
     if args.debug:
         cv2.imwrite(args.debug, draw_debug(res))
     print(json.dumps({"balls": res["balls"], "unassigned": res["unassigned"], "row": res["row"]}, indent=1))

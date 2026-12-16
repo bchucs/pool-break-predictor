@@ -4,7 +4,7 @@ Each sample: render a break layout (synth.py), shoot it with a random camera,
 warp it back to the playing surface exactly as pipeline.py does at inference
 (true cushion corners plus a few px of jitter, so the detector learns to cope
 with an imperfect warp), and label every ball by pushing its true table
-position through the same homographies. 16 classes: cue, 1..15.
+position through the same homographies. 4 classes: cue, eight, solid, stripe.
 
   uv run python yolo_data.py --n 300 --out out/yolo_smoke
 """
@@ -23,7 +23,15 @@ from geometry import BALL_IDS, BALL_R_PX, ROOT, TABLE_L, TABLE_W, WARP_H, WARP_W
 from pipeline import warp_table
 from synth import CUSHION, RAIL, RPPM, balls_from_row, camera, render_table
 
-CLASSES = BALL_IDS  # index = class id
+CLASSES = ["cue", "eight", "solid", "stripe"]  # index = class id
+
+
+def ball_class(bid: str) -> int:
+    if bid == "cue":
+        return 0
+    if bid == "8":
+        return 1
+    return 2 if int(bid) < 8 else 3
 
 
 def _render_px(x, y):
@@ -45,7 +53,7 @@ def make_sample(row, rng):
         u, v = cv2.perspectiveTransform(np.float32([[_render_px(x, y)]]), H)[0, 0]
         r = BALL_R_PX
         if -r < u < WARP_W + r and -r < v < WARP_H + r:
-            labels.append((CLASSES.index(bid), u / WARP_W, v / WARP_H, 2 * r / WARP_W, 2 * r / WARP_H))
+            labels.append((ball_class(bid), u / WARP_W, v / WARP_H, 2 * r / WARP_W, 2 * r / WARP_H))
     return warp, labels
 
 

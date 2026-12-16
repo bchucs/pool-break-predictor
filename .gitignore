@@ -3,3 +3,11 @@ data/
 __pycache__/
 .venv-label/
 reports/
+
+# large outputs and model weights
+out/
+runs/
+*.zip
+*.pt
+*.onnx
+.DS_Store

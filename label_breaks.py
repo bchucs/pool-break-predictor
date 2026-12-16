@@ -16,6 +16,8 @@ draws_stripes, shots_solids, shots_stripes (mean per game), label
 Usage:
   uv run python label_breaks.py --breaks data/breaks_100k --out data/labels_semipro --games 4
   # on 3 machines: --part 1/3, --part 2/3, --part 3/3, then copy all labels_*.parquet together
+  # clean test set: only the seeds listed in a file, many games each
+  uv run python label_breaks.py --seeds splits/clean_test_seeds.txt --games 32 --chunk 50 --out data/labels_semipro_clean32
 """
 
 from __future__ import annotations
@@ -71,11 +73,16 @@ def main():
     ap.add_argument("--chunk", type=int, default=1000)
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     ap.add_argument("--limit", type=int, default=0, help="label only the first n breaks")
+    ap.add_argument("--seeds", default="", help="text file of break seeds (one per line): label only these")
     ap.add_argument("--part", default="1/1", help="i/N: this machine does chunks i-1, i-1+N, ... (split across N machines)")
     a = ap.parse_args()
 
     df = pd.read_parquet(a.breaks)
     df = df[(df["error"].fillna("") == "") & (~df["eight_pocketed"].astype(bool))].sort_values("seed")
+    if a.seeds:
+        want = set(np.loadtxt(a.seeds, dtype=np.int64, ndmin=1).tolist())
+        df = df[df["seed"].isin(want)]
+        print(f"--seeds: {len(df)} of {len(want)} listed seeds found", flush=True)
     if a.limit:
         df = df.head(a.limit)
     os.makedirs(a.out, exist_ok=True)
