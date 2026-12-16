@@ -1,0 +1,75 @@
+# vision: top-down photo → ball positions
+
+Goal: take a top-down photo of a pool table and output a row in the same format
+as the break dataset (`b{id}_x`, `b{id}_y`, `b{id}_status`, meters, portrait
+table, head rail at y=0; dimensions read from `../data/breaks_100k/_meta.json`),
+so the solids-or-stripes model can run on it.
+
+Separate uv project so it doesn't touch the main `pyproject.toml`:
+
+```bash
+cd vision && uv sync
+uv run python pipeline.py photo.jpg --debug out/labeled.jpg   # [--flip] [--corners x1,y1,...]
+uv run python synth.py --n 30 --out out/synth                  # synthetic photos from real break layouts
+uv run python eval_synth.py out/synth --debug out/debug        # accuracy on them
+```
+
+## Pipeline
+
+1. **Table**: segment the cloth by its color, take the convex hull, fit a line
+   to the middle of each side (corner pockets chamfer the corners) and
+   intersect them. Homography to a 495×990 px image of the playing surface
+   (500 px/m), with the cushion width (5 cm) cropped off. Manual `--corners`
+   override for when segmentation fails.
+2. **Orientation**: long side is made vertical automatically. Which end is the
+   break end can't be told from a photo alone, so the user says so (`--flip`;
+   in an app, "tap the break end").
+3. **Balls**: on the warped image a ball is always ~14 px radius, so detection is
+   circles of that size that aren't cloth.
+4. **Identity by color and pattern, not the printed number** (numbers are often
+   hidden): fraction of white pixels separates cue (mostly white), stripes
+   (white caps plus a colored band) and solids (small white number spot); black
+   fraction finds the 8; the ball's color picks the number within its group, with
+   a one-to-one assignment so two balls can't both be "the 3".
+
+Output: `balls` {id: (x, y)}, `unassigned` (detections it couldn't name), and
+`row` in dataset columns. Balls not seen are marked pocketed.
+
+## Baseline result (30 synthetic photos, break end given)
+
+| | |
+|---|---|
+| table found | 30/30 |
+| balls detected | 70% |
+| group correct (cue / 8 / solid / stripe) | 65% |
+| exact number correct | 59% |
+| position error | median 2 mm, p90 4 mm |
+
+Geometry is solid. Misses come from balls the same color as the cloth (green 6
+and 14 on green, red 3 and maroon 7 on red), balls touching each other, and
+cloth that's a similar color to the wood rail. That's what a learned detector
+fixes.
+
+## Model options for the detector / classifier
+
+| Option | Pros | Cons |
+|---|---|---|
+| Classical CV (this baseline) | no data, no training, explainable | brittle to lighting, cloth-colored balls, clusters, glare |
+| YOLO-style detector, 16 classes, on the warped table | fast, mature tooling, fine-tunes from a few hundred labels, runs on a phone | box centers are less precise than a keypoint model; Ultralytics YOLO is AGPL (RT-DETR / RF-DETR are Apache alternatives) |
+| Heatmap / keypoint net (CenterNet-style U-Net) on the warped table | balls are a fixed size after warping, so this is a natural fit; sub-pixel centers; handles clusters; tiny model | custom training code |
+| Two-stage: detector + small CNN classifier on ball crops | classifier trains easily on crops, color/pattern is local, easy to add more real examples | two models to maintain |
+| General vision LLM on the photo | zero training | positions too imprecise for the model; slow and costly per image |
+
+The table warp stays classical (it works), with a corner-keypoint model only if
+real photos are too cluttered.
+
+## Data
+
+- **Synthetic**: `synth.py` already paints photos from the 100k simulated
+  layouts with random cloth, rails, camera angle, lighting, blur and noise, with
+  exact labels for free. It's a 2D painter; pooltool's 3D renderer (panda3d)
+  could give more realistic shading, glare and shadows.
+- **Real**: roughly 100–300 top-down phone photos of real tables in different
+  rooms, labeled with ball id and center. Labeling is quick on the warped image
+  (click a center, pick an id), and the baseline can pre-label so it's mostly
+  corrections. Also ~30 held out as the real test set.
