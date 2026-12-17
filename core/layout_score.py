@@ -30,7 +30,7 @@ the break are skipped (scores are NaN). After a scratch on the break the next
 shooter has ball in hand, so "shot now" uses the best ball-in-hand shot.
 
 Usage:
-  uv run python layout_score.py data/breaks_100k/breaks_0_0000.parquet --n 2000 --out data/scores_sample.parquet
+  uv run python core/layout_score.py data/breaks_100k/breaks_0_0000.parquet --n 2000 --out data/scores_sample.parquet
 """
 
 from __future__ import annotations

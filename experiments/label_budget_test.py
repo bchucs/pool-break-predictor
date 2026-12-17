@@ -21,10 +21,10 @@ number is the paired difference "A minus C", with a bootstrap 95% interval over 
 both arms are scored on the same boards, which cancels most of the test-set noise.
 
 Usage:
-  uv run python label_budget_test.py                    # needs data/labels_semipro_train32
-  uv run python label_budget_test.py --repeats 1 --curve 2000 8000   # quicker
+  uv run python experiments/label_budget_test.py                    # needs data/labels_semipro_train32
+  uv run python experiments/label_budget_test.py --repeats 1 --curve 2000 8000   # quicker
 Label the 2,000 boards first (about 80 CPU-hours):
-  python label_breaks.py --seeds splits/train32_seeds.txt --games 32 --chunk 224 --out data/labels_semipro_train32
+  python labeling/label_breaks.py --seeds splits/train32_seeds.txt --games 32 --chunk 224 --out data/labels_semipro_train32
 """
 
 from __future__ import annotations

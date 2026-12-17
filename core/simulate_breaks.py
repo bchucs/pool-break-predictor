@@ -25,8 +25,8 @@ cue breaks from) is y=0, the head string is y=table_l/4, the foot spot (rack
 apex) is (table_w/2, 3*table_l/4).
 
 Usage:
-  uv run python simulate_breaks.py --n 1000 --out data/breaks
-  uv run python simulate_breaks.py --n 200 --engine 3d --out data/breaks_3d
+  uv run python core/simulate_breaks.py --n 1000 --out data/breaks
+  uv run python core/simulate_breaks.py --n 200 --engine 3d --out data/breaks_3d
 """
 
 from __future__ import annotations

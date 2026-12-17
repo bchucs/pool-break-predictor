@@ -6,10 +6,10 @@ The clean test set is a fixed, random sample of boards that already have fast-bo
 --clean does that and scores the model against the clean labels.
 
 Usage:
-  uv run python clean_test_set.py                 # 1000 boards -> splits/clean_test_seeds.txt
-  uv run python clean_test_set.py --n 500 --out splits/clean_test_seeds_500.txt
+  uv run python experiments/clean_test_set.py                 # 1000 boards -> splits/clean_test_seeds.txt
+  uv run python experiments/clean_test_set.py --n 500 --out splits/clean_test_seeds_500.txt
   # 32-game TRAINING boards for the label-budget test (never the clean test boards)
-  uv run python clean_test_set.py --n 2000 --seed 777 --out splits/train32_seeds.txt --exclude splits/clean_test_seeds.txt
+  uv run python experiments/clean_test_set.py --n 2000 --seed 777 --out splits/train32_seeds.txt --exclude splits/clean_test_seeds.txt
 """
 
 from __future__ import annotations

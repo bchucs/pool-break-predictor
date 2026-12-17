@@ -319,7 +319,7 @@ wheels = [
 [[package]]
 name = "post-break-predictor"
 version = "0.1.0"
-source = { virtual = "." }
+source = { editable = "." }
 dependencies = [
     { name = "numpy", marker = "sys_platform == 'darwin'" },
     { name = "pandas", marker = "sys_platform == 'darwin'" },
