@@ -1,7 +1,7 @@
 """Play bot games from break layouts and write an animated HTML replay.
 
 Usage:
-  uv run python replay_games.py --seeds 5 12 --group solids --out reports/replay.html
+  uv run python viz/replay_games.py --seeds 5 12 --group solids --out reports/replay.html
 """
 
 from __future__ import annotations
@@ -14,9 +14,9 @@ import numpy as np
 import pandas as pd
 import pooltool as pt
 
-import bot
-from bot import SKILLS, SOLIDS, STRIPES, choose, judge, layout_from_break, simulate
-from layout_score import MOUTH, L, R, W
+from core import bot
+from core.bot import SKILLS, SOLIDS, STRIPES, choose, judge, layout_from_break, simulate
+from core.layout_score import MOUTH, L, R, W
 
 
 def shot_frames(balls, cue_xy, V, phi, a, b, fps=30):

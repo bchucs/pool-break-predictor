@@ -1,7 +1,7 @@
 [project]
 name = "post-break-predictor"
 version = "0.1.0"
-description = "Add your description here"
+description = "Predict solids vs stripes from simulated 8-ball break layouts"
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
 dependencies = [
@@ -14,3 +14,10 @@ dependencies = [
 
 [tool.uv]
 environments = ["sys_platform == 'darwin'"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["core"]

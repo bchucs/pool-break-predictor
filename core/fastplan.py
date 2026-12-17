@@ -27,7 +27,7 @@ from __future__ import annotations
 import numba
 import numpy as np
 
-from layout_score import L, MOUTH, R, W
+from core.layout_score import L, MOUTH, R, W
 
 MU_S, MU_R, G = 0.2, 0.01, 9.81
 E_BALL, E_CUSH, T_CUSH = 0.95, 0.55, 0.75  # cushion: normal restitution, tangential keep (fitted to pooltool)

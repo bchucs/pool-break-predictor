@@ -26,7 +26,7 @@ heuristic, not as a label):
   safety play yet).
 
 Usage:
-  uv run python bot.py --seed 3 --games 10 --skill semipro
+  uv run python core/bot.py --seed 3 --games 10 --skill semipro
 """
 
 from __future__ import annotations
@@ -41,9 +41,9 @@ import pooltool as pt
 from pooltool.events.datatypes import EventType
 from pooltool.evolution.engine import SimulationEngine
 
-import fastplan
+from core import fastplan
 
-from layout_score import (
+from core.layout_score import (
     MOUTH,
     POCKET_IDS,
     R,
@@ -542,7 +542,7 @@ def main():
     ap.add_argument("--skill", choices=list(SKILLS), default="semipro")
     ap.add_argument("--log", action="store_true")
     args = ap.parse_args()
-    from simulate_breaks import simulate_break
+    from core.simulate_breaks import simulate_break
 
     row, _ = simulate_break(args.seed)
     balls, cue = layout_from_break(row)

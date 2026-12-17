@@ -14,10 +14,10 @@ draws_stripes, shots_solids, shots_stripes (mean per game), label
 (= (wins_solids - wins_stripes) / games), secs, error.
 
 Usage:
-  uv run python label_breaks.py --breaks data/breaks_100k --out data/labels_semipro --games 4
+  uv run python labeling/label_breaks.py --breaks data/breaks_100k --out data/labels_semipro --games 4
   # on 3 machines: --part 1/3, --part 2/3, --part 3/3, then copy all labels_*.parquet together
   # clean test set: only the seeds listed in a file, many games each
-  uv run python label_breaks.py --seeds splits/clean_test_seeds.txt --games 32 --chunk 50 --out data/labels_semipro_clean32
+  uv run python labeling/label_breaks.py --seeds splits/clean_test_seeds.txt --games 32 --chunk 50 --out data/labels_semipro_clean32
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ def _init(skill, games):
 
 
 def label_one(row):
-    from bot import SOLIDS, STRIPES, layout_from_break, play_game
+    from core.bot import SOLIDS, STRIPES, layout_from_break, play_game
 
     skill, games = _ARGS["skill"], _ARGS["games"]
     out = {"seed": int(row["seed"]), "skill": skill, "games": games, "error": ""}

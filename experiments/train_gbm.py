@@ -20,9 +20,9 @@ Steps
      report once against the 32-game labels, next to the hand-made score.
 
 Usage:
-  uv run python train_gbm.py                       # full run (boris runs this)
-  uv run python train_gbm.py --limit 2000 --grid small   # smoke test
-  uv run python train_gbm.py --no-tune             # skip tuning, use the signal-test settings
+  uv run python experiments/train_gbm.py                       # full run (boris runs this)
+  uv run python experiments/train_gbm.py --limit 2000 --grid small   # smoke test
+  uv run python experiments/train_gbm.py --no-tune             # skip tuning, use the signal-test settings
 
 Output: the report on stdout, the chosen settings and results in
 reports/train_gbm_<timestamp>.json, and the fitted model in models/gbm_<timestamp>.pkl.
@@ -43,7 +43,7 @@ import numpy as np
 import pandas as pd
 from sklearn.ensemble import HistGradientBoostingRegressor
 
-import layout_score as ls
+from core import layout_score as ls
 from signal_test import (CLEAN_SEEDS, SCORE_COLS, feature_cols, load, load_clean, metrics, noise_ceiling, show,
                          swap_groups)
 

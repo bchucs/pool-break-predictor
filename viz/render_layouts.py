@@ -1,7 +1,7 @@
 """Draw post-break layouts with their hand-made group scores, as one HTML page.
 
 Usage:
-  uv run python render_layouts.py data/breaks_100k/breaks_0_0000.parquet --seeds 12 40 77 --out layouts.html
+  uv run python viz/render_layouts.py data/breaks_100k/breaks_0_0000.parquet --seeds 12 40 77 --out layouts.html
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import html
 
 import numpy as np
 
-from layout_score import MOUTH, OBJECT_BALLS, R, W, L, layout_from_row, score_row
+from core.layout_score import MOUTH, OBJECT_BALLS, R, W, L, layout_from_row, score_row
 
 COLORS = {1: "#f2c200", 2: "#1f4fd1", 3: "#d8261c", 4: "#6a2c91", 5: "#f27a1a", 6: "#1d8a3a", 7: "#7a1f1f", 8: "#111"}
 S = 400  # px per metre

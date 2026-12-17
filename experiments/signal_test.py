@@ -25,11 +25,11 @@ control model trained on shuffled labels (what "no signal" looks like):
 with a 95% interval next to each.
 
 Usage:
-  uv run python signal_test.py                    # full run on all fast labels
-  uv run python signal_test.py --limit 500        # smoke test on a few hundred boards
-  uv run python signal_test.py --score-features   # also feed the hand-made score's per-group parts
-  uv run python signal_test.py --swap-aug         # double training data by swapping solids <-> stripes
-  uv run python signal_test.py --score-features --swap-aug --clean data/labels_semipro_clean32
+  uv run python experiments/signal_test.py                    # full run on all fast labels
+  uv run python experiments/signal_test.py --limit 500        # smoke test on a few hundred boards
+  uv run python experiments/signal_test.py --score-features   # also feed the hand-made score's per-group parts
+  uv run python experiments/signal_test.py --swap-aug         # double training data by swapping solids <-> stripes
+  uv run python experiments/signal_test.py --score-features --swap-aug --clean data/labels_semipro_clean32
                                                   # also score against the many-game clean test set
 
 Clean test set: the boards listed in splits/clean_test_seeds.txt are ALWAYS left out

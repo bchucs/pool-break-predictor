@@ -1,6 +1,6 @@
 """Play bot games on re-simulated breaks and compare planned make chance with actual makes.
 
-Usage: uv run python calibrate_bot.py --breaks 8 --games 2 --skill semipro
+Usage: uv run python labeling/calibrate_bot.py --breaks 8 --games 2 --skill semipro
 """
 import argparse, os, time
 from multiprocessing import Pool
@@ -11,10 +11,10 @@ import pandas as pd
 
 def _job(args):
     seed, g, skill, group, old = args
-    import bot
+    from core import bot
     bot.FAST = not old
-    from bot import SOLIDS, STRIPES, layout_from_break, play_game
-    from simulate_breaks import simulate_break
+    from core.bot import SOLIDS, STRIPES, layout_from_break, play_game
+    from core.simulate_breaks import simulate_break
     row, _ = simulate_break(seed)
     if row["eight_pocketed"]:
         return []
