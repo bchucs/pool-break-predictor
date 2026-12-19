@@ -124,7 +124,8 @@ def cmd_score(a):
     import cv2
 
     from ball_height import camera_position, correct_height
-    from pipeline import find_pockets_yolo
+    from dots import align
+    from pipeline import find_dots_yolo, find_pockets_yolo
     from pockets import homography_from_keypoints
     from geometry import WARP_H, WARP_W, px_to_table
 
@@ -135,7 +136,7 @@ def cmd_score(a):
     if a.debug:
         Path(a.debug).mkdir(parents=True, exist_ok=True)
 
-    kp_err, warp_err, fails = [], [], 0
+    kp_err, warp_err, dots_used, fails = [], [], [], 0
     res = {"pred": [], "true": []}
     for it in items:
         img = cv2.imread(str(d / "images" / it["image"]))
@@ -146,7 +147,9 @@ def cmd_score(a):
             fails += 1
             continue
         kp_err.append(np.linalg.norm(pkp - tkp, axis=1))
-        Hp = homography_from_keypoints(pkp)
+        size = img.shape[1::-1]
+        Hp, cam, used = align(pkp, find_dots_yolo(img, a.dots) if a.dots else [], size)
+        dots_used.append(used)
         g = warp_points(Hp, it["grid_px"])
         e = min(np.linalg.norm(g - grid, axis=1).max(), np.linalg.norm(rot(g) - grid, axis=1).max())
         warp_err.append(e * 1000)
@@ -159,7 +162,8 @@ def cmd_score(a):
                 dets, _ = detect_yolo_groups(warp, a.balls, a.conf)
                 spots = np.array([px_to_table(x, y) for x, y, _ in dets]).reshape(-1, 2)
                 if not a.no_height:
-                    spots = correct_height(spots, camera_position(H, img.shape[1::-1]))
+                    known = key == "pred" and cam is not None
+                    spots = correct_height(spots, cam if known else camera_position(H, size))
                 pred = [(*xy, grp) for xy, (_, _, grp) in zip(spots, dets)]
                 s = score_balls(pred, ids, txy, a.max_mm / 1000)
                 s["image"] = it["image"]
@@ -177,6 +181,8 @@ def cmd_score(a):
     print(f"keypoint error px      median {np.median(kp_err):.2f}  p90 {np.percentile(kp_err, 90):.2f}  max {kp_err.max():.2f}")
     print(f"warp error mm (worst table point per photo)  median {np.median(warp_err):.1f}  "
           f"p90 {np.percentile(warp_err, 90):.1f}  max {warp_err.max():.1f}")
+    if a.dots:
+        print(f"photos where the rail dots were used: {sum(u > 0 for u in dots_used)}/{len(dots_used)}")
     print(f"photos with warp error > 10 mm: {(warp_err > 10).sum()}")
 
     for key, label in (("pred", "predicted pockets (full pipeline)"), ("true", "true pockets (detector alone)")):
@@ -221,6 +227,7 @@ def main():
     s.add_argument("test")
     s.add_argument("--pockets", required=True)
     s.add_argument("--balls")
+    s.add_argument("--dots", help="rail sight detector weights: align with pockets plus sights")
     s.add_argument("--conf", type=float, default=0.25)
     s.add_argument("--max-mm", type=float, default=BALL_R * 1000, help="farther than this = not a match")
     s.add_argument("--limit", type=int)

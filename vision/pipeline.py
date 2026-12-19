@@ -24,7 +24,7 @@ from scipy.optimize import linear_sum_assignment
 
 from ball_height import camera_position, correct_height
 from balls_ref import BALL_RGB
-from pockets import warp_with_keypoints
+from dots import align
 from geometry import (BALL_R, BALL_R_PX, SOLIDS, STRIPES, TABLE_L, TABLE_W, WARP_H, WARP_W,
                       px_to_table, table_to_px, to_row)
 
@@ -263,10 +263,24 @@ def find_pockets_yolo(img, weights, imgsz=640):
     return r.keypoints.xy[best].cpu().numpy()
 
 
-def run(img, corners=None, flip=False, weights=None, pocket_weights=None):
+def find_dots_yolo(img, weights, conf=0.25, imgsz=1280):
+    """Centers of the rail sights in the photo, (n, 2) px. They're only a few
+    pixels wide, hence the larger imgsz."""
+    from ultralytics import YOLO
+    if weights not in _YOLO:
+        _YOLO[weights] = YOLO(weights)
+    r = _YOLO[weights].predict(img, imgsz=imgsz, conf=conf, verbose=False)[0]
+    return r.boxes.xywh.cpu().numpy()[:, :2].astype(float)
+
+
+def run(img, corners=None, flip=False, weights=None, pocket_weights=None, dot_weights=None):
+    size = (img.shape[1], img.shape[0])
+    cam, dots_used = None, 0
     if pocket_weights:
         kp = find_pockets_yolo(img, pocket_weights)
-        warp, M = warp_with_keypoints(img, kp, flip)
+        dots = find_dots_yolo(img, dot_weights) if dot_weights else []
+        M, cam, dots_used = align(kp, dots, size, flip)  # pockets alone if there are too few dots
+        warp = cv2.warpPerspective(img, M, (WARP_W, WARP_H), flags=cv2.INTER_LINEAR)
         corners = kp
     else:
         if corners is None:
@@ -278,7 +292,8 @@ def run(img, corners=None, flip=False, weights=None, pocket_weights=None):
         _, ref = cloth_mask(warp)  # re-estimate cloth color on the warped surface
         dets = detect_balls(warp, ref)
         ids = classify([ball_stats(warp, x, y) for x, y, _ in dets])
-    cam = camera_position(M, (img.shape[1], img.shape[0]))
+    if cam is None:
+        cam = camera_position(M, size)
     spots = correct_height([px_to_table(x, y) for x, y, _ in dets], cam)
     balls, extra = {}, []
     for xy, bid in zip(map(tuple, spots.tolist()), ids):
@@ -287,7 +302,7 @@ def run(img, corners=None, flip=False, weights=None, pocket_weights=None):
         else:
             balls[bid] = xy
     return {"balls": balls, "unassigned": extra, "corners": np.asarray(corners).tolist(),
-            "row": to_row(balls), "warp": warp, "dets": list(zip(dets, ids))}
+            "row": to_row(balls), "dots_used": dots_used, "warp": warp, "dets": list(zip(dets, ids))}
 
 
 def draw_debug(res):
@@ -308,13 +323,16 @@ def main():
     ap.add_argument("--debug", help="write the warped table with labels here")
     ap.add_argument("--weights", help="YOLO ball detector weights; default is the classical detector")
     ap.add_argument("--pocket-weights", help="YOLO-pose table finder weights; default is cloth segmentation")
+    ap.add_argument("--dot-weights", help="YOLO rail sight detector weights; sharpens the --pocket-weights alignment")
     args = ap.parse_args()
+    if args.dot_weights and not args.pocket_weights:
+        ap.error("--dot-weights needs --pocket-weights")
     img = cv2.imread(args.image)
     corners = None if not args.corners else np.array([float(v) for v in args.corners.split(",")]).reshape(4, 2)
-    res = run(img, corners, args.flip, args.weights, args.pocket_weights)
+    res = run(img, corners, args.flip, args.weights, args.pocket_weights, args.dot_weights)
     if args.debug:
         cv2.imwrite(args.debug, draw_debug(res))
-    print(json.dumps({"balls": res["balls"], "unassigned": res["unassigned"], "row": res["row"]}, indent=1))
+    print(json.dumps({"balls": res["balls"], "unassigned": res["unassigned"], "dots_used": res["dots_used"], "row": res["row"]}, indent=1))
 
 
 if __name__ == "__main__":
