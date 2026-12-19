@@ -123,6 +123,7 @@ def score_balls(pred, true_ids, true_xy, max_d):
 def cmd_score(a):
     import cv2
 
+    from ball_height import camera_position, correct_height
     from pipeline import find_pockets_yolo
     from pockets import homography_from_keypoints
     from geometry import WARP_H, WARP_W, px_to_table
@@ -156,7 +157,10 @@ def cmd_score(a):
             for key, H in (("pred", Hp), ("true", homography_from_keypoints(tkp))):
                 warp = cv2.warpPerspective(img, H, (WARP_W, WARP_H), flags=cv2.INTER_LINEAR)
                 dets, _ = detect_yolo_groups(warp, a.balls, a.conf)
-                pred = [(*px_to_table(x, y), grp) for x, y, grp in dets]
+                spots = np.array([px_to_table(x, y) for x, y, _ in dets]).reshape(-1, 2)
+                if not a.no_height:
+                    spots = correct_height(spots, camera_position(H, img.shape[1::-1]))
+                pred = [(*xy, grp) for xy, (_, _, grp) in zip(spots, dets)]
                 s = score_balls(pred, ids, txy, a.max_mm / 1000)
                 s["image"] = it["image"]
                 res[key].append(s)
@@ -194,7 +198,7 @@ def cmd_score(a):
 
 
 def detect_yolo_groups(warp, weights, conf):
-    from pipeline import _YOLO
+    from pipeline import _YOLO, drop_doubles
     from ultralytics import YOLO
     if weights not in _YOLO:
         _YOLO[weights] = YOLO(weights)
@@ -202,7 +206,8 @@ def detect_yolo_groups(warp, weights, conf):
     r = m.predict(warp, imgsz=640, conf=conf, verbose=False)[0]
     xywh = r.boxes.xywh.cpu().numpy()
     cls = r.boxes.cls.cpu().numpy().astype(int)
-    return [(float(b[0]), float(b[1]), m.names[c]) for b, c in zip(xywh, cls)], None
+    keep = drop_doubles(xywh[:, :2], r.boxes.conf.cpu().numpy())
+    return [(float(xywh[i, 0]), float(xywh[i, 1]), m.names[cls[i]]) for i in keep], None
 
 
 def main():
@@ -220,6 +225,7 @@ def main():
     s.add_argument("--max-mm", type=float, default=BALL_R * 1000, help="farther than this = not a match")
     s.add_argument("--limit", type=int)
     s.add_argument("--debug", help="folder for flattened tables of photos that weren't fully right")
+    s.add_argument("--no-height", action="store_true", help="skip the ball-height correction, to compare")
     s.add_argument("--json")
     a = ap.parse_args()
     cmd_render(a) if a.cmd == "render" else cmd_score(a)

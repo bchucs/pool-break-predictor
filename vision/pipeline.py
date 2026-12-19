@@ -22,6 +22,7 @@ import cv2
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
+from ball_height import camera_position, correct_height
 from balls_ref import BALL_RGB
 from pockets import warp_with_keypoints
 from geometry import (BALL_R_PX, PX_PER_M, SOLIDS, STRIPES, TABLE_L, TABLE_W, WARP_H, WARP_W,
@@ -212,20 +213,32 @@ def classify(stats):
 _YOLO = {}
 
 
+def drop_doubles(xy, conf, min_dist=1.2 * BALL_R_PX):
+    """Indices to keep, most confident first, when one ball was detected twice
+    (as a solid and a stripe, say). Two real balls can't be closer than two
+    radii, so anything within 1.2 of a surer detection is the same ball."""
+    keep = []
+    for i in np.argsort(-np.asarray(conf)):
+        if all(np.hypot(*(xy[i] - xy[k])) > min_dist for k in keep):
+            keep.append(int(i))
+    return keep
+
+
 def detect_yolo(warp, weights, conf=0.25, imgsz=640):
     """YOLO detections (classes cue / eight / solid / stripe) -> (dets, ids).
 
     The detector doesn't name numbers, so solids get ids 1..7 and stripes
     9..15 in confidence order; which solid is "the 3" is arbitrary. Boxes past
-    the group's size (two cue balls, an 8th solid) stay unassigned."""
+    the group's size (two cue balls, an 8th solid) stay unassigned. One ball
+    detected twice keeps only its most confident box."""
     from ultralytics import YOLO  # only needed with --weights
     if weights not in _YOLO:
         _YOLO[weights] = YOLO(weights)
     model = _YOLO[weights]
     r = model.predict(warp, imgsz=imgsz, conf=conf, verbose=False)[0]
     boxes = r.boxes
-    order = np.argsort(-boxes.conf.cpu().numpy())
     xywh = boxes.xywh.cpu().numpy()
+    order = drop_doubles(xywh[:, :2], boxes.conf.cpu().numpy())
     cls = boxes.cls.cpu().numpy().astype(int)
     cf = boxes.conf.cpu().numpy()
     free = {"cue": ["cue"], "eight": ["8"], "solid": list(SOLIDS), "stripe": list(STRIPES)}
@@ -264,9 +277,10 @@ def run(img, corners=None, flip=False, weights=None, pocket_weights=None):
         _, ref = cloth_mask(warp)  # re-estimate cloth color on the warped surface
         dets = detect_balls(warp, ref)
         ids = classify([ball_stats(warp, x, y) for x, y, _ in dets])
+    cam = camera_position(M, (img.shape[1], img.shape[0]))
+    spots = correct_height([px_to_table(x, y) for x, y, _ in dets], cam)
     balls, extra = {}, []
-    for (x, y, _), bid in zip(dets, ids):
-        xy = px_to_table(x, y)
+    for xy, bid in zip(map(tuple, spots.tolist()), ids):
         if bid is None:
             extra.append(xy)
         else:

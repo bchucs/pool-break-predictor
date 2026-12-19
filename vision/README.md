@@ -45,6 +45,12 @@ uv run python train_yolo.py out/data3d/pockets/data.yaml --pose --model yolo11n-
 uv run python train_yolo.py out/data3d/balls/data.yaml --model yolo11n.pt --epochs 80 --scale 0.15 --name balls
 ```
 
+After the ball detector, `pipeline.py` drops double detections (two boxes on one
+ball, keeping the surer one) and `ball_height.py` corrects each position for the
+ball's height above the cloth, using the camera position worked out from the
+warp. Use uncropped photos: it assumes the lens center is the photo's center.
+`eval3d.py score --no-height` turns the correction off, to compare.
+
 The older 2D painter (`synth.py`, `pocket_data.py`, `yolo_data.py`) still works
 but looks nothing like a real table; it's kept for quick tests only.
 
