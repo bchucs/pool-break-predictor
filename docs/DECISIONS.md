@@ -153,3 +153,9 @@ When a decision is reversed, add a new entry that points back to the old one rat
 - **Alternatives:** support angled shots (~45°) with wider-angle renders plus a raw-photo ball detector that predicts each ball's cloth-contact point (about half a day of code, ~10k renders, two 2–4 h Colab runs).
 - **Why:** on 300 held-out renders the current pipeline gets 263/300 photos fully right, 99.9% recall, median 9 mm position error. An angled real photo failed completely (no table found; balls smear when flattened). Overhead shots are easy enough to take.
 - **Tradeoff:** less convenient to shoot; real-photo accuracy is still untested. Pocket precision (median 3.6 px) is the main error source; retraining the pose model at imgsz 1280 is the likely fix if needed.
+
+### Vision: render settings matched to real photos
+- **Decision (2026-12-18):** retrain on renders that look like boris's actual phone shots. Supersedes "near-overhead photos only". Tilt goes from 0-8° to 0-58°, plus portrait shots, a wider lens, his ball colors, a plain cue ball, ceiling-light glare and phone-photo noise. Flatten-then-detect stays. The 11 real photos are a test set, not training data.
+- **Alternatives:** ask for strictly overhead photos; fine-tune on real photos right away.
+- **Why:** on 11 real photos the pocket finder failed on all of them. The photos solve to about 28-55° tilt. With hand-marked pockets the ball detector found 145/145 balls but got only 97 groups right. The old renders had a spotted cue ball and pink/brown 4, 12, 7 and 15.
+- **Tradeoff:** ball height now matters. A ball's center sits 2.9 cm above the cloth, so at these angles it lands about 19 mm off (median, 33 mm p90) on the flattened table, and about 0.6% of balls fall just outside it. This needs a height correction in the pipeline (not built yet).
