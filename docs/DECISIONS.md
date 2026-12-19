@@ -176,3 +176,9 @@ When a decision is reversed, add a new entry that points back to the old one rat
 - **Decision (2026-12-19):** hide the table model's round sights and draw our own on the finished render: round or diamond-shaped, with varied size, color, spacing and distance from the cushion, and none on 8% of tables. Also draw lamp streaks with bright flecks and chips on the rail, and chalk flecks, scuffs and spots on the cloth.
 - **Why:** a first test detector trained on the plain renders found nearly all sights on held-out renders, but on 11 real photos it also marked rail glare and cloth flecks, and adding the sights made the alignment worse when the pockets were only 4 px off.
 - **Tradeoff:** these are painted on, not simulated, so they only approximate real varnish. The sights stay out of the pipeline until they beat pockets alone on real photos.
+
+### Vision: second rail-sight test, 2026-12-19 (result, pipeline use not decided)
+- **Detector:** retrained on 400 of the new renders (15 epochs). On 40 held-out renders it found 642 of 646 sights with 1 false one; the first detector gave 614 and 528 on the same renders. On 11 real photos, false sights on the cloth went from 37 to 0. Chalk cubes and some furniture still fool it.
+- **The earlier real-photo comparison was unreliable:** it graded against hand-marked pockets. One table layout fits the sights in all 11 photos to about 1 px, while those pocket marks are off by about 5 px (median) and 13 px (90th percentile).
+- **Fairer check:** hide half the sights in each real photo and predict them. Pockets only: 7.3 mm median, 15.5 mm p90. Pockets plus the other sights: 1.6 mm and 4.2 mm, better in 11 of 11 photos.
+- **Limits:** one table, errors measured at the rail and not at the balls, and the sight layout was learned from the other 10 photos of the same table. On a new table it would have to be estimated from a single photo.
