@@ -168,6 +168,7 @@ class Planner:
     """How far the bot thinks ahead. The defaults are the bot that made the labels."""
     depth: int = 1  # shots ahead used to judge position: 1, or 2
     bih_position: bool = False  # ball in hand: choose the cue spot by the next shot too, not just make chance
+    safety_cutoff: float = 0.35  # always go for a pot worth at least this; below it, compare with a safety
 
 
 HEAD_STRING = L / 4  # APA 8-ball: after a break scratch the cue ball goes behind this line
@@ -648,7 +649,7 @@ def plan_safety_fast(balls, cue, group, opp_group, sigma, kitchen=False):
 
 
 def choose(balls, cue, group, opp_group, sigma, planner=Planner(), kitchen=False):
-    if planner != Planner():
+    if planner.depth > 1 or planner.bih_position:
         pot = plan_shot_ahead(balls, cue, group, sigma, planner, kitchen)
     elif FAST:
         pot = plan_shot_fast(balls, cue, group, sigma, kitchen)
@@ -656,9 +657,11 @@ def choose(balls, cue, group, opp_group, sigma, planner=Planner(), kitchen=False
         if kitchen:
             raise ValueError("the all-physics planner has no head string rule")
         pot = plan_shot(balls, cue, group, sigma)
-    if pot is not None and pot.value >= SAFETY_WEIGHT:
+    if pot is not None and pot.value >= planner.safety_cutoff:
         return pot
     safe = (plan_safety_fast if FAST else plan_safety)(balls, cue, group, opp_group, sigma, kitchen)
+    if safe is not None and pot is not None:
+        safe.notes["pot_value"] = pot.value  # the pot that was passed up
     cands = [x for x in (pot, safe) if x is not None]
     return max(cands, key=lambda x: x.value) if cands else fallback_shot(balls, cue, group, kitchen)
 
@@ -701,7 +704,7 @@ def play_game(balls, cue, group_a, skill="semipro", seed=0, max_shots=120, log=F
         if log:
             hist.append({"player": player, "target": plan.target, "pocket": plan.pocket, "p": plan.p,
                          "made": out.pocketed.get(plan.target) == plan.pocket and plan.pocket != "",
-                         "bih": cue is None, "safety": bool(plan.notes.get("safety")), "res": res, "pocketed": sorted(out.pocketed),
+                         "bih": cue is None, "safety": bool(plan.notes.get("safety")), "pot_value": plan.notes.get("pot_value"), "res": res, "pocketed": sorted(out.pocketed),
                          "secs": secs})
         other = "B" if player == "A" else "A"
         if res == "win":
