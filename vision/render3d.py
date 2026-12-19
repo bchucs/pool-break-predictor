@@ -371,13 +371,20 @@ def random_background(h, w, rng):
 
 def replace_key(img, rng):
     """Soft chroma key: alpha from distance to the key color, so anti-aliased
-    table edges blend into the new background instead of keeping a magenta fringe."""
+    table edges blend into the new background instead of keeping a magenta fringe.
+    Everything inside the rail is kept as is, or purple cloth and pink balls
+    would count as partly background and turn see-through."""
     # the renderer doesn't output the clear color exactly (tone/gamma), so take
     # the key from the image border, which is always background
     border = np.concatenate([img[:4].reshape(-1, 3), img[-4:].reshape(-1, 3), img[:, :4].reshape(-1, 3), img[:, -4:].reshape(-1, 3)])
     key = np.median(border, axis=0).astype(np.float32)
     d = np.linalg.norm(img.astype(np.float32) - key, axis=2)
-    alpha = np.clip((d - 40) / 120, 0, 1)[..., None]
+    alpha = np.clip((d - 40) / 120, 0, 1).astype(np.float32)
+    o, z = 0.07, 0.04  # the rail's top, 7 cm outside the playing surface
+    rail = project([(-o, -o, z), (0.9906 + o, -o, z), (0.9906 + o, 1.9812 + o, z), (-o, 1.9812 + o, z)], img.shape[1::-1])
+    if np.isfinite(rail).all():
+        cv2.fillConvexPoly(alpha, np.round(rail).astype(np.int32), 1.0)
+    alpha = alpha[..., None]
     bg = random_background(*img.shape[:2], rng)
     return (img * alpha + bg * (1 - alpha)).astype(np.uint8)
 
