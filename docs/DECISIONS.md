@@ -159,3 +159,9 @@ When a decision is reversed, add a new entry that points back to the old one rat
 - **Alternatives:** ask for strictly overhead photos; fine-tune on real photos right away.
 - **Why:** on 11 real photos the pocket finder failed on all of them. The photos solve to about 28-55° tilt. With hand-marked pockets the ball detector found 145/145 balls but got only 97 groups right. The old renders had a spotted cue ball and pink/brown 4, 12, 7 and 15.
 - **Tradeoff:** ball height now matters. A ball's center sits 2.9 cm above the cloth, so at these angles it lands about 19 mm off (median, 33 mm p90) on the flattened table, and about 0.6% of balls fall just outside it. This needs a height correction in the pipeline (not built yet).
+
+### Vision: work on any 7 ft table, not just boris's
+- **Decision (2026-12-19):** train on varied renders plus real photos. Renders randomize cloth, rail, casting, pocket and diamond colors, five ball sets, and three cue ball styles. Real images come from pix2pockets (CC BY 4.0, credit required). Scope: standard solids/stripes sets, 7 ft only, all six pockets in frame, tilt up to about 55 degrees.
+- **Alternatives:** varied renders only; mostly real photos; also covering 8 and 9 ft tables.
+- **Why:** renders are free and exactly labeled, and real photos cover what one 3D table model can't. The solids/stripes predictor is trained on 7 ft breaks, so other sizes would need new simulations anyway.
+- **Tradeoff:** every render shares one table shape, so unusual rails or pockets may still fail. pix2pockets is mostly pro tournament footage and has no pocket labels. boris's 11 photos stay test-only; photos of other unseen tables are still needed for testing.

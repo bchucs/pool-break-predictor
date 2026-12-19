@@ -4,9 +4,9 @@ Runs in the ROOT project env (which has pooltool), with OpenCV added on the fly:
 
   cd .. && uv run --with opencv-python-headless python vision/render3d.py --n 5 --out vision/out/render3d
 
-Uses pooltool's 7-foot table model and its numbered ball set, tinted like
-boris's table, an overhead camera with a little random tilt, and the
-end-of-break layouts from data/breaks_100k. pooltool's room and rug are hidden
+Uses pooltool's 7-foot table model and its numbered ball set, with random cloth,
+rail, pocket and ball colors, phone-like camera angles, and the end-of-break
+layouts from data/breaks_100k. pooltool's room and rug are hidden
 and replaced with a random background per image (chroma key), so the pocket
 finder can't learn the background.
 """
@@ -136,69 +136,154 @@ def phone_camera(rng):
             return shot
 
 
-# boris's table: saturated blue cloth, warm wood, white diamonds, black pocket liners.
-# The model's cloth is teal and its wood pale; tint them (texture kept).
-CLOTH = ("slate", "cushion_long", "cushion_short", "cushion_short.001", "cushion_long_shadow")
-WOOD = ("frame", "bevel_1", "bevel_2", "bevel_3", "legs")
+# ---------- random tables ----------
+# The goal is any 7 ft table with a solids/stripes set, so every render gets its
+# own cloth, rail, corner, pocket and ball colors. Textures are reduced to their
+# grain (gray, mean 1) and tinted, so any color is reachable. All sRGB.
+
+CLOTH = ("slate", "cushion_long", "cushion_short")
+WOOD = ("frame", "legs")
+CORNERS = ("bevel_2", "bevel_3")  # castings; bevel_1 too, but its material is 1% gray so it needs a big gain
+POCKETS = ("pocket_corner_holder", "pocket_side_holder")
+
+# (weight, color): common cloth colors, jittered per render
+CLOTHS = [(5, (30, 115, 228)), (4, (20, 120, 70)), (3, (40, 140, 165)), (2, (0, 90, 60)), (2, (25, 50, 120)),
+          (2, (165, 25, 35)), (2, (105, 20, 40)), (2, (110, 115, 120)), (1.5, (35, 35, 40)), (1, (85, 45, 120)),
+          (1, (175, 145, 100)), (1, (95, 145, 60)), (0.7, (215, 100, 30))]
+RAILS = [(5, (170, 95, 45)), (3, (110, 60, 30)), (3, (75, 35, 22)), (2, (205, 160, 105)), (2, (135, 40, 25)),
+         (2.5, (28, 26, 26)), (1, (120, 115, 110)), (1, (215, 212, 205))]
+CASTINGS = [(4, (25, 25, 27)), (2, (165, 168, 172)), (1.5, (185, 150, 80)), (0, None)]  # or the rail's own color
+
+
+def _pick(options, rng):
+    w = np.array([o[0] for o in options], float)
+    return options[rng.choice(len(options), p=w / w.sum())][1]
+
+
+def _jitter(rgb, rng, light=0.25, hue=12):
+    c = np.array(rgb, float) * rng.uniform(1 - light, 1 + light) + rng.normal(0, hue, 3)
+    return np.clip(c, 4, 250)
+
+
+def _linear(rgb):
+    """sRGB 0-255 -> linear 0-1, the space color scales multiply in."""
+    c = np.asarray(rgb, float) / 255
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+_grain: dict = {}
+
+
+def _tint(node, rgb, gain=1.0):
+    """Swap a part's texture for its gray grain and tint it."""
+    from panda3d.core import CPTA_uchar, PTAUchar, Texture
+    stage = node.findTextureStage("*")
+    if stage is not None:
+        old = node.findTexture(stage)
+        key = old.getName()
+        if key not in _grain:
+            a = np.frombuffer(old.getRamImageAs("RGB"), np.uint8).reshape(old.getYSize(), old.getXSize(), 3).astype(np.float32)
+            g = a.mean(2)
+            # the pocket map is an atlas of dark plastic, not a grain: make it flat
+            g = np.full_like(g, 200) if key.startswith("pocket") else np.clip(200 * g / g.mean(), 0, 255)
+            t = Texture(key + "_grain")
+            t.setup2dTexture(old.getXSize(), old.getYSize(), Texture.TUnsignedByte, Texture.FSrgb)
+            t.setRamImage(CPTA_uchar(PTAUchar(np.repeat(g.astype(np.uint8)[..., None], 3, 2).tobytes())))
+            t.setWrapU(old.getWrapU())
+            t.setWrapV(old.getWrapV())
+            t.setMinfilter(Texture.FTLinearMipmapLinear)
+            _grain[key] = t
+        for g in node.findAllMatches("**/+GeomNode"):
+            g.setTexture(stage, _grain[key], 20)
+    k = _linear(rgb) / (_linear([200] * 3) if stage is not None else 1.0) * gain
+    node.clearColorScale()
+    for g in node.findAllMatches("**/+GeomNode"):
+        g.setColorScale(*k, 1, 20)
 
 
 def style_table(rng):
     table = Global.render.find("scene/table")
-    blue = (rng.uniform(0.9, 2.0), rng.uniform(0.4, 0.75), rng.uniform(1.9, 3.0), 1)
-    wood = (rng.uniform(0.75, 1.0), rng.uniform(0.38, 0.55), rng.uniform(0.15, 0.32), 1)
-    for name in CLOTH:
-        n = table.find(name)
-        if not n.isEmpty():
-            n.setColorScale(*blue)
-    for name in WOOD:
-        n = table.find(name)
-        if not n.isEmpty():
-            n.setColorScale(*wood, priority=10)
-            for g in n.findAllMatches("**"):
-                g.setColorScale(*wood, priority=10)
-    for name in ("pocket_corner_holder", "pocket_side_holder"):
-        n = table.find(name)
-        if not n.isEmpty():
-            n.setColorScale(0.15, 0.15, 0.15, 1)
+    cloth = _jitter(_pick(CLOTHS, rng), rng)
+    rail = _jitter(_pick(RAILS, rng), rng, hue=6)
+    casting = rail if rng.random() < 0.35 else _jitter(_pick(CASTINGS, rng), rng, hue=3)
+    pocket = _jitter((18, 17, 17), rng, 0.6, 3) if rng.random() < 0.85 else _jitter((95, 60, 40), rng, hue=6)  # black or leather
+    diamond = _jitter(_pick([(6, (235, 230, 215)), (1, (30, 30, 30)), (1, (190, 155, 85))], rng), rng, 0.1, 4)
+    for names, rgb, gain in ((CLOTH, cloth, 1.2), (WOOD, rail, 1.3), (CORNERS, casting, 1.3),
+                              (("bevel_1",), casting, 100.0), (POCKETS, pocket, 1.0), (("diamonds",), diamond, 1.0)):
+        for name in names:
+            n = table.find(name)
+            if not n.isEmpty():
+                _tint(n, rgb, gain)
 
 
-# boris's balls, read off the real photos (sRGB). pooltool's set has a pink 4/12,
-# brown 7/15 and a spotted practice cue ball; his are purple, maroon and plain.
-BALL_RGB = {1: (245, 190, 10), 2: (25, 45, 165), 3: (225, 25, 30), 4: (60, 30, 120),
-            5: (245, 90, 35), 6: (10, 95, 45), 7: (130, 20, 30), 8: (14, 14, 16)}
-BALL_WHITE = (240, 237, 222)
-_recolored: dict = {}
+# Ball sets: {color number: sRGB}, colors 1-8 (9-15 reuse 1-7 as stripes).
+_STD = {1: (245, 190, 10), 2: (25, 45, 165), 3: (225, 25, 30), 4: (60, 30, 120),
+        5: (245, 90, 35), 6: (10, 95, 45), 7: (130, 20, 30), 8: (14, 14, 16)}  # read off boris's set
+BALL_SETS = [
+    (5, _STD),
+    (3, {**_STD, 2: (20, 90, 200), 4: (95, 45, 150), 5: (250, 120, 20), 6: (0, 125, 65), 7: (150, 35, 30)}),  # brighter
+    (2, {**_STD, 4: (235, 100, 150), 7: (185, 120, 70)}),  # TV set: pink 4/12, tan 7/15
+    (1, {**_STD, 2: (15, 110, 200), 4: (235, 90, 140), 5: (130, 60, 160), 6: (60, 175, 70), 7: (125, 75, 45)}),  # modern TV set
+    (1.5, {1: (200, 160, 45), 2: (40, 50, 105), 3: (165, 45, 40), 4: (65, 45, 85), 5: (195, 95, 50), 6: (35, 80, 55), 7: (95, 35, 35), 8: (28, 27, 27)}),  # old, faded
+]
+CUES = ("plain", "spotted", "dot")
+_orig: dict = {}
+_painted: dict = {}
+
+
+def _ball_pixels(bid, tex):
+    """(texture as float BGR, alpha, how much each pixel is paint), cached."""
+    if bid not in _orig:
+        a = np.frombuffer(tex.getRamImage(), np.uint8).reshape(tex.getYSize(), tex.getXSize(), 4)[::2, ::2].copy()
+        px = a[..., :3].astype(np.float32)
+        w = None
+        if bid != "cue":
+            # paint = the most common color that isn't the cream white
+            q = (a[::2, ::2, :3] // 8).reshape(-1, 3)
+            q = q[q.max(1).astype(int) - q.min(1) > 6] if bid != "8" else q[q.max(1) < 6]
+            vals, cnt = np.unique(q, axis=0, return_counts=True)
+            base = vals[cnt.argmax()].astype(np.float32) * 8 + 4
+            w = np.clip(1.4 - np.linalg.norm(px - base, axis=2) / 60, 0, 1)[..., None]
+        _orig[bid] = (px, a[..., 3:], w)
+    return _orig[bid]
+
+
+def _ball_texture(bid, variant, tex):
+    from panda3d.core import CPTA_uchar, PTAUchar, Texture
+    if (bid, variant) not in _painted:
+        px, alpha, w = _ball_pixels(bid, tex)
+        if bid != "cue":
+            n = int(bid)
+            px = px * (1 - w) + np.float32(BALL_SETS[variant][1][n if n <= 8 else n - 8][::-1]) * w
+        elif variant != "spotted":  # pooltool's own cue ball is a spotted practice ball
+            px = np.full_like(px, 0) + np.float32((222, 237, 240))
+            if variant == "dot":
+                h, wd = px.shape[:2]
+                yy, xx = np.mgrid[:h, :wd]
+                px[np.hypot(yy - h / 2, xx - wd / 2) < h * 0.045] = (40, 30, 200)
+        h, wd = px.shape[:2]
+        t = Texture(f"ball_{bid}_{variant}")
+        t.setup2dTexture(wd, h, Texture.TUnsignedByte, Texture.FSrgbAlpha)
+        t.setRamImage(CPTA_uchar(PTAUchar(np.concatenate([np.clip(px, 0, 255).astype(np.uint8), alpha], 2).tobytes())))
+        t.setMinfilter(Texture.FTLinear)
+        _painted[bid, variant] = t
+    return _painted[bid, variant]
 
 
 def style_balls(rng):
-    """Repaint the ball textures (once per process; the loader shares them
-    between scenes) and jitter each ball's tint a little per render."""
-    from panda3d.core import PTAUchar, CPTA_uchar
+    """One ball set per photo, plus a small brightness/tint jitter per ball."""
+    w = np.array([s[0] for s in BALL_SETS], float)
+    ballset = int(rng.choice(len(BALL_SETS), p=w / w.sum()))
+    cue = CUES[rng.choice(3, p=[0.7, 0.15, 0.15])]
     for bid in IDS:
         pos = Global.render.find(f"**/ball_{bid}_position")
         if pos.isEmpty():
             continue
-        tex = pos.findAllTextures()[0]
-        if _recolored.get(bid) is None or _recolored[bid] != tex:
-            a = np.frombuffer(tex.getRamImage(), np.uint8).reshape(tex.getYSize(), tex.getXSize(), 4).copy()
-            px = a[..., :3].astype(np.float32)  # BGR
-            if bid == "cue":
-                px[:] = BALL_WHITE[::-1]
-            else:
-                n = int(bid)
-                # the paint colour = the most common colour that isn't the cream white
-                q = (a[::4, ::4, :3] // 8).reshape(-1, 3)
-                sat = q.max(1).astype(int) - q.min(1)
-                q = q[(sat > 6)] if n != 8 else q[q.max(1) < 6]
-                vals, cnt = np.unique(q, axis=0, return_counts=True)
-                base = vals[cnt.argmax()].astype(np.float32) * 8 + 4
-                w = np.clip(1.4 - np.linalg.norm(px - base, axis=2) / 60, 0, 1)[..., None]
-                px = px * (1 - w) + np.float32(BALL_RGB[n if n <= 8 else n - 8][::-1]) * w
-            a[..., :3] = np.clip(px, 0, 255)
-            tex.setRamImage(CPTA_uchar(PTAUchar(a.tobytes())))
-            _recolored[bid] = tex
-        g = rng.uniform(0.85, 1.25)
-        pos.setColorScale(*(g * rng.uniform(0.93, 1.07, 3)), 1)
+        stage = pos.findTextureStage("*")
+        tex = _ball_texture(bid, cue if bid == "cue" else ballset, pos.findTexture(stage))
+        for g in pos.findAllMatches("**/+GeomNode"):
+            g.setTexture(stage, tex, 20)
+        pos.setColorScale(*(rng.uniform(0.85, 1.25) * rng.uniform(0.93, 1.07, 3)), 1)
 
 
 def add_glare(img, centers, rng, r=0.028575):

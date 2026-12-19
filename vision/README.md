@@ -27,8 +27,8 @@ uv run python eval_synth.py out/synth --debug out/debug        # accuracy on the
   mirror flips instead.
 
 Training data now comes from pooltool's 3D renderer (`render3d.py`,
-`render3d_data.py`): pooltool's 7-foot table tinted like boris's (blue cloth,
-warm wood), balls repainted in his set's colors, and phone-like shots
+`render3d_data.py`): pooltool's 7-foot table with random cloth, rail, casting, pocket
+and diamond colors, one of five solids/stripes ball sets, and phone-like shots
 (`phone_camera`: 0-58° tilt from a long side, wide lens, landscape and portrait,
 all six pockets in frame), with ceiling-light glare, exposure/blur/noise and
 random backgrounds. Each render gives one pocket sample (raw photo) and one
