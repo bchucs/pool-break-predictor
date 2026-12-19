@@ -28,10 +28,12 @@ uv run python eval_synth.py out/synth --debug out/debug        # accuracy on the
 
 Training data now comes from pooltool's 3D renderer (`render3d.py`,
 `render3d_data.py`): pooltool's 7-foot table tinted like boris's (blue cloth,
-warm wood), numbered balls, camera nearly overhead with random tilt/distance,
+warm wood), balls repainted in his set's colors, and phone-like shots
+(`phone_camera`: 0-58° tilt from a long side, wide lens, landscape and portrait,
+all six pockets in frame), with ceiling-light glare, exposure/blur/noise and
 random backgrounds. Each render gives one pocket sample (raw photo) and one
 ball sample (flattened with the true pockets plus jitter). Exact labels come
-from projecting through the render camera. About 0.13 s per render.
+from projecting through the render camera. About 0.3 s per render.
 
 ```bash
 # from the repo root (pooltool lives in the root env)

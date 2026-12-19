@@ -27,10 +27,9 @@ import pooltool as pt
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from geometry import BALL_R, BALL_R_PX, WARP_H, WARP_W  # noqa: E402
 from pockets import TABLE_CORNERS, TABLE_SIDES, homography_from_keypoints, order_keypoints  # noqa: E402
-from render3d import IDS, FrameStepper, overhead_camera, project, render, system_from_row  # noqa: E402
+from render3d import IDS, FrameStepper, phone_camera, project, render, system_from_row  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-SIZE = (1600, 1000)
 BALL_CLASSES = ["cue", "eight", "solid", "stripe"]
 
 
@@ -40,15 +39,17 @@ def ball_class(bid):
 
 def make(row, stepper, table, rng):
     shot = system_from_row(row, table)
-    photo = render(shot, stepper, overhead_camera(rng), rng, SIZE)
-    corners = project([(x, y, 0.0) for x, y in TABLE_CORNERS], SIZE)
-    sides = project([(x, y, 0.0) for x, y in TABLE_SIDES], SIZE)
+    camera = phone_camera(rng)
+    size = camera.size
+    photo = render(shot, stepper, camera, rng)
+    corners = project([(x, y, 0.0) for x, y in TABLE_CORNERS], size)
+    sides = project([(x, y, 0.0) for x, y in TABLE_SIDES], size)
     kp = order_keypoints(corners, sides)
     on = [b for b in IDS if row[f"b{b}_status"] == 0]
-    centers = project([(row[f"b{b}_x"], row[f"b{b}_y"], BALL_R) for b in on], SIZE) if on else np.zeros((0, 2))
+    centers = project([(row[f"b{b}_x"], row[f"b{b}_y"], BALL_R) for b in on], size) if on else np.zeros((0, 2))
 
     # pocket sample
-    w, h = SIZE
+    w, h = size
     vis = ((kp[:, 0] >= 0) & (kp[:, 0] < w) & (kp[:, 1] >= 0) & (kp[:, 1] < h)).astype(int) * 2
     pad = 0.03 * w
     x0, y0 = np.clip(kp.min(0) - pad, 0, [w, h])
@@ -57,7 +58,7 @@ def make(row, stepper, table, rng):
     pocket_label = f"0 {(x0 + x1) / 2 / w:.6f} {(y0 + y1) / 2 / h:.6f} {(x1 - x0) / w:.6f} {(y1 - y0) / h:.6f} {kps}\n"
 
     # ball sample: flatten with slightly jittered true pockets, like an imperfect pocket finder
-    H = homography_from_keypoints(kp + rng.normal(0, 1.5, kp.shape), flip=bool(rng.integers(0, 2)))
+    H = homography_from_keypoints(kp + rng.normal(0, rng.uniform(1, 6), kp.shape), flip=bool(rng.integers(0, 2)))
     warp = cv2.warpPerspective(photo, H, (WARP_W, WARP_H), flags=cv2.INTER_LINEAR)
     lines = []
     if len(on):
