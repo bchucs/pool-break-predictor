@@ -3,7 +3,7 @@
 Each render of a break layout gives two samples with exact labels from the
 render camera:
   pockets/  raw photo, one 'table' box + 6 pocket keypoints (K0..K5, see pockets.py)
-  dots/     the same raw photo, one small 'dot' box per rail diamond (18 of them)
+  dots/     the same raw photo, one small 'dot' box per rail sight (18, or none)
   balls/    the photo flattened with the true pocket points (as pipeline.py
             will do with predicted ones), boxes for cue / eight / solid / stripe
 
@@ -29,26 +29,18 @@ import pooltool as pt
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from geometry import BALL_R, BALL_R_PX, WARP_H, WARP_W  # noqa: E402
 from pockets import TABLE_CORNERS, TABLE_SIDES, homography_from_keypoints, order_keypoints  # noqa: E402
-from render3d import IDS, FrameStepper, phone_camera, project, render, system_from_row  # noqa: E402
+from render3d import IDS, FrameStepper, phone_camera, project, rail_marks, render, system_from_row  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 BALL_CLASSES = ["cue", "eight", "solid", "stripe"]
 
 
-# The table model's 18 rail diamonds, read from its mesh: discs 15 mm across on
-# top of the rail. (The mesh has 4 more at the corners, buried in the castings.)
-DOT_R, DOT_Z, DOT_OUT = 0.0076, 0.0415, 0.0735
-DOTS = [(x, y) for y in (-DOT_OUT, 1.9812 + DOT_OUT) for x in (0.2107, 0.4952, 0.7798)] + \
-       [(x, y) for x in (-DOT_OUT, 0.9906 + DOT_OUT) for y in (0.1927, 0.4587, 0.7246, 1.2565, 1.5224, 1.7883)]
-
-
-def dot_labels(size):
-    """YOLO boxes around the diamonds that are fully in frame."""
+def dot_labels(marks, size):
+    """YOLO boxes around the rail sights that are fully in frame. Empty if the table has none."""
     w, h = size
-    ring = [(np.cos(t) * DOT_R, np.sin(t) * DOT_R) for t in np.linspace(0, 2 * np.pi, 12, endpoint=False)]
     out = []
-    for x, y in DOTS:
-        p = project([(x + dx, y + dy, DOT_Z) for dx, dy in ring], size)
+    for i in range(len(marks.centers) if marks.shape else 0):
+        p = project(marks.outline(i), size)
         (x0, y0), (x1, y1) = p.min(0) - 1, p.max(0) + 1  # 1 px of rail around it
         if x0 >= 0 and y0 >= 0 and x1 < w and y1 < h:
             out.append(f"0 {(x0 + x1) / 2 / w:.6f} {(y0 + y1) / 2 / h:.6f} {(x1 - x0) / w:.6f} {(y1 - y0) / h:.6f}\n")
@@ -63,14 +55,15 @@ def make(row, stepper, table, rng):
     shot = system_from_row(row, table)
     camera = phone_camera(rng)
     size = camera.size
-    photo = render(shot, stepper, camera, rng)
+    marks = rail_marks(rng)
+    photo = render(shot, stepper, camera, rng, marks=marks)
     corners = project([(x, y, 0.0) for x, y in TABLE_CORNERS], size)
     sides = project([(x, y, 0.0) for x, y in TABLE_SIDES], size)
     kp = order_keypoints(corners, sides)
     on = [b for b in IDS if row[f"b{b}_status"] == 0]
     centers = project([(row[f"b{b}_x"], row[f"b{b}_y"], BALL_R) for b in on], size) if on else np.zeros((0, 2))
 
-    dots = dot_labels(size)
+    dots = dot_labels(marks, size)
 
     # pocket sample
     w, h = size

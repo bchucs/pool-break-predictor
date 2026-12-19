@@ -207,9 +207,9 @@ def style_table(rng):
     rail = _jitter(_pick(RAILS, rng), rng, hue=6)
     casting = rail if rng.random() < 0.35 else _jitter(_pick(CASTINGS, rng), rng, hue=3)
     pocket = _jitter((18, 17, 17), rng, 0.6, 3) if rng.random() < 0.85 else _jitter((95, 60, 40), rng, hue=6)  # black or leather
-    diamond = _jitter(_pick([(6, (235, 230, 215)), (1, (30, 30, 30)), (1, (190, 155, 85))], rng), rng, 0.1, 4)
+    table.find("diamonds").hide()  # drawn by draw_table_marks instead, in varied shapes
     for names, rgb, gain in ((CLOTH, cloth, 1.2), (WOOD, rail, 1.3), (CORNERS, casting, 1.3),
-                              (("bevel_1",), casting, 100.0), (POCKETS, pocket, 1.0), (("diamonds",), diamond, 1.0)):
+                              (("bevel_1",), casting, 100.0), (POCKETS, pocket, 1.0)):
         for name in names:
             n = table.find(name)
             if not n.isEmpty():
@@ -286,17 +286,199 @@ def style_balls(rng):
         pos.setColorScale(*(rng.uniform(0.85, 1.25) * rng.uniform(0.93, 1.07, 3)), 1)
 
 
-def add_glare(img, centers, rng, r=0.028575):
-    """Reflections of ceiling lights on the balls (the real photos show 1-4 bright
-    streaks per ball). Lights are rectangles at random ceiling spots, the same
-    for every ball in a photo; each reflects where the sphere's normal halves
-    the angle between camera and light."""
+# ---------- things drawn on the rail and cloth ----------
+# Drawn onto the finished render in the right perspective, because pooltool's
+# table is spotless and has only round markers. Modelled on close-ups of real rails.
+
+RAIL_Z = 0.0415   # height of the rail top (m)
+RAIL_IN, RAIL_OUT = 0.047, 0.135  # the wood, measured outward from the cushion nose
+
+
+@dataclass
+class RailMarks:
+    """The 18 sights on the rail. shape: 'round', 'diamond' or None (table has none)."""
+    shape: str | None
+    half_len: float  # half size across the rail (m)
+    half_wid: float  # half size along the rail (m)
+    out: float       # how far outside the cushion nose they sit (m)
+    color: np.ndarray  # sRGB
+    centers: list    # (x, y, on_long_rail)
+
+    def outline(self, i):
+        x, y, long_rail = self.centers[i]
+        if self.shape == "diamond":
+            pts = [(self.half_len, 0), (0, self.half_wid), (-self.half_len, 0), (0, -self.half_wid)]
+        else:
+            t = np.linspace(0, 2 * np.pi, 16, endpoint=False)
+            pts = list(zip(self.half_len * np.cos(t), self.half_wid * np.sin(t)))
+        return [(x + a, y + b, RAIL_Z) if long_rail else (x + b, y + a, RAIL_Z) for a, b in pts]
+
+
+def rail_marks(rng):
+    W, L = 0.9906, 1.9812
+    shape = [None, "round", "diamond"][rng.choice(3, p=[0.08, 0.4, 0.52])]
+    if shape == "diamond":
+        half_len = rng.uniform(0.010, 0.018)
+        half_wid = half_len * rng.uniform(0.35, 0.65)
+    else:
+        half_len = half_wid = rng.uniform(0.005, 0.009)
+    out = rng.uniform(0.068, 0.095)
+    # spacing differs a little between table makers; always even about the table's middle
+    sx, sy = rng.uniform(W / 4, 0.288), rng.uniform(L / 8, 0.270)
+    centers = [(W / 2 + i * sx, y, False) for y in (-out, L + out) for i in (-1, 0, 1)] + \
+              [(x, L / 2 + i * sy, True) for x in (-out, W + out) for i in (-3, -2, -1, 1, 2, 3)]
+    color = _jitter(_pick([(6, (235, 230, 215)), (1, (30, 30, 30)), (1, (190, 155, 85))], rng), rng, 0.1, 4)
+    return RailMarks(shape, half_len, half_wid, out, color, centers)
+
+
+def _blend(img, layer, bgr):
+    a = np.clip(layer, 0, 1)[..., None]
+    return (img * (1 - a) + np.asarray(bgr, np.float32) * a).astype(np.uint8)
+
+
+def _fill(layer, pts, value=1.0):
+    if np.isfinite(pts).all() and (np.abs(pts) < 5000).all():
+        cv2.fillConvexPoly(layer, np.round(pts * 16).astype(np.int32), 255.0 * value, cv2.LINE_AA, 4)
+
+
+PLANE_PX = 800  # px/m of the flat canvases below
+PLANE_PAD = 0.15
+
+
+def _canvas():
+    return np.zeros((round((1.9812 + 2 * PLANE_PAD) * PLANE_PX), round((0.9906 + 2 * PLANE_PAD) * PLANE_PX)), np.uint8)  # 8-bit: OpenCV only anti-aliases those
+
+
+def _to_canvas(xy):
+    return (np.asarray(xy, float) + PLANE_PAD) * PLANE_PX
+
+
+def _onto_photo(canvas, z, size):
+    """Warp a flat 0-255 canvas lying at height z into the photo, as 0-1."""
+    h, w = canvas.shape
+    src = np.float32([(0, 0), (w, 0), (w, h), (0, h)])
+    world = src / PLANE_PX - PLANE_PAD
+    dst = project([(x, y, z) for x, y in world], size)
+    if not np.isfinite(dst).all():  # a far corner is behind the camera
+        return np.zeros(size[::-1], np.float32)
+    return cv2.warpPerspective(canvas, cv2.getPerspectiveTransform(src, np.float32(dst)), size, flags=cv2.INTER_LINEAR).astype(np.float32) / 255
+
+
+def _rail_mask():
+    """1 on the wood, 0 on cloth, outside and in the pocket holes."""
+    W, L = 0.9906, 1.9812
+    m = _canvas().astype(np.float32)
+    for o, v in ((RAIL_OUT, 1.0), (RAIL_IN, 0.0)):
+        a, b = _to_canvas((-o, -o)), _to_canvas((W + o, L + o))
+        cv2.rectangle(m, tuple(int(q) for q in a), tuple(int(q) for q in b), v, -1)
+    for x, y in ((-.02, -.02), (W + .02, -.02), (-.02, L + .02), (W + .02, L + .02), (-.04, L / 2), (W + .04, L / 2)):
+        cv2.circle(m, tuple(int(q) for q in _to_canvas((x, y))), int(0.062 * PLANE_PX), 0.0, -1)
+    return m
+
+
+def _specks(canvas, xy, radii, values):
+    for p, r, v in zip(_to_canvas(xy), np.asarray(radii) * PLANE_PX, values):
+        cv2.circle(canvas, tuple(int(q) for q in np.round(p * 16)), max(int(r * 16), 8), 255.0 * float(v), -1, cv2.LINE_AA, 4)
+
+
+def draw_table_marks(img, centers, marks, lights, rng):
+    """Chalk flecks and spots on the cloth, then chips, sights and lamp
+    reflections on the rail. `centers` are the balls, which hide cloth marks."""
+    W, L = 0.9906, 1.9812
+    size = img.shape[1::-1]
     cam_pos = np.array(Global.base.camera.getPos(Global.render))
+
+    # cloth: kept 8 cm off the cushions, which would hide part of it
+    flecks, spots = _canvas(), _canvas()
+    if rng.random() < 0.7:
+        n = int(rng.integers(3, 70))
+        xy = np.column_stack([rng.uniform(0.08, W - 0.08, n), rng.uniform(0.08, L - 0.08, n)])
+        _specks(flecks, xy, rng.uniform(0.0008, 0.0035, n), rng.uniform(0.2, 0.9, n))
+        for _ in range(rng.integers(0, 5)):  # faint scuffs
+            a = rng.uniform((0.1, 0.1), (W - 0.1, L - 0.1))
+            b = a + rng.normal(0, 0.04, 2)
+            cv2.line(flecks, tuple(int(q) for q in _to_canvas(a)), tuple(int(q) for q in _to_canvas(b)), 255 * rng.uniform(0.08, 0.3), 1, cv2.LINE_AA)
+    if rng.random() < 0.65:  # foot and head spots
+        r = rng.uniform(0.004, 0.011)
+        ends = [(W / 2, L / 4), (W / 2, 3 * L / 4)][:1 if rng.random() < 0.3 else 2]
+        _specks(spots, ends, [r] * len(ends), [rng.uniform(0.6, 1)] * len(ends))
+    hide = np.ones(size[::-1], np.float32)
+    f = size[0] / 2 / np.tan(np.radians(Global.base.camLens.getFov()[0]) / 2)
+    if len(centers):
+        for (u, v), c in zip(project([(x, y, 0.028575) for x, y in centers], size), centers):
+            if np.isfinite((u, v)).all() and abs(u) < 5000 and abs(v) < 5000:
+                d = np.linalg.norm(cam_pos - (c[0], c[1], 0.028575))
+                cv2.circle(hide, (round(u), round(v)), int(np.ceil(1.15 * f * 0.028575 / d)) + 1, 0.0, -1)
+    img = _blend(img, _onto_photo(flecks, 0.0, size) * hide, (225, 225, 220))
+    img = _blend(img, _onto_photo(spots, 0.0, size) * hide, (235, 238, 238) if rng.random() < 0.6 else (25, 25, 25))
+
+    # rail: light chips and scratches, more along the outer edge
+    wood = _rail_mask()
+    if rng.random() < 0.6:
+        chips = _canvas()
+        n = int(rng.integers(5, 120))
+        along = rng.uniform(0, 2 * (W + L), n)
+        o = np.where(rng.random(n) < 0.4, RAIL_OUT - 0.003, rng.uniform(RAIL_IN, RAIL_OUT, n))
+        xy = np.array([(a, -q) if a < W else (W + q, a - W) if a < W + L else (a - W - L, L + q) if a < 2 * W + L else (-q, a - 2 * W - L)
+                       for a, q in zip(along, o)])
+        _specks(chips, xy, rng.uniform(0.0006, 0.003, n), rng.uniform(0.25, 0.9, n))
+        img = _blend(img, _onto_photo(chips * wood, RAIL_Z, size), rng.uniform((130, 170, 190), (200, 225, 240)))
+
+    if marks.shape:
+        layer = np.zeros(size[::-1], np.uint8)
+        for i in range(len(marks.centers)):
+            _fill(layer, project(marks.outline(i), size))
+        color = np.clip(marks.color[::-1] * rng.uniform(0.8, 1.1), 0, 255)
+        under = np.median(img[layer > 128], axis=0) if (layer > 128).any() else color
+        if np.linalg.norm(color - under) < 70:  # would be invisible on this rail
+            color = max(np.array([[210, 225, 230], [30, 30, 30]], float), key=lambda c: np.linalg.norm(c - under))
+        img = _blend(img, layer.astype(np.float32) / 255, color)
+
+    # lamps mirrored in the rail's varnish: soft streaks with bright flecks in them
+    if rng.random() < 0.8:
+        half, spots_3d, strength = lights
+        sheen = _canvas()
+        for lt in spots_3d:
+            quad = np.array([lt + half * (sx, sy, 0) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+            t = (cam_pos[2] - RAIL_Z) / (cam_pos[2] - RAIL_Z + quad[:, 2] - RAIL_Z)
+            hit = cam_pos[:2] + (quad[:, :2] - cam_pos[:2]) * t[:, None]
+            _fill(sheen, _to_canvas(hit))
+        for _ in range(rng.integers(0, 4)):  # lamps further away, or windows: a band straight across one rail
+            q, ln, o = rng.uniform(0.015, 0.06), rng.uniform(0.05, 0.95), (RAIL_IN + RAIL_OUT) / 2
+            if rng.random() < 0.7:
+                c = (rng.choice([-o, W + o]), ln * L)
+                box = [(c[0] - .06, c[1] - q), (c[0] + .06, c[1] - q), (c[0] + .06, c[1] + q), (c[0] - .06, c[1] + q)]
+            else:
+                c = (ln * W, rng.choice([-o, L + o]))
+                box = [(c[0] - q, c[1] - .06), (c[0] + q, c[1] - .06), (c[0] + q, c[1] + .06), (c[0] - q, c[1] + .06)]
+            _fill(sheen, _to_canvas(box))
+        sheen = sheen.astype(np.float32) / 255
+        rough = rng.uniform(0.01, 0.035) * PLANE_PX
+        small = cv2.resize(sheen, None, fx=0.25, fy=0.25, interpolation=cv2.INTER_AREA)
+        soft = cv2.resize(cv2.GaussianBlur(small, (0, 0), rough / 4), sheen.shape[::-1])
+        noise = cv2.GaussianBlur(rng.standard_normal(sheen.shape, np.float32), (0, 0), rng.uniform(0.9, 2.2))
+        flecked = np.clip((noise / noise.std() - rng.uniform(0.8, 1.8)) * 1.5, 0, 1)
+        sheen = soft * rng.uniform(0.15, 0.7) * strength + np.sqrt(soft) * flecked * rng.uniform(0.3, 1.2)
+        img = _blend(img, _onto_photo(np.clip(sheen, 0, 1) * wood * 255, RAIL_Z, size), rng.uniform((200, 235, 245), (255, 255, 255)))
+    return img
+
+
+def room_lights(rng):
+    """Rectangular ceiling lights at random spots: (half size, centres, strength)."""
     long_way = rng.random() < 0.5
     lw, ll = rng.uniform(0.1, 0.35), rng.uniform(0.5, 1.6)
     half = np.array([lw, ll, 0]) if long_way else np.array([ll, lw, 0])
     lights = [np.array([rng.uniform(-2, 3), rng.uniform(-1.5, 3.5), rng.uniform(1.6, 2.6) + 0.6]) for _ in range(rng.integers(1, 5))]
-    strength = rng.uniform(0.35, 1.0)
+    return half, lights, rng.uniform(0.35, 1.0)
+
+
+def add_glare(img, centers, room, r=0.028575):
+    """Reflections of ceiling lights on the balls (the real photos show 1-4 bright
+    streaks per ball). The lights (room_lights) are the same for every ball and
+    the rail in a photo; each reflects where the sphere's normal halves
+    the angle between camera and light."""
+    cam_pos = np.array(Global.base.camera.getPos(Global.render))
+    half, lights, strength = room
     layer = np.zeros(img.shape[:2], np.float32)
     h, w = img.shape[:2]
     for c in centers:
@@ -405,9 +587,10 @@ def project(points_xyz, size):
     return np.array(out, float)
 
 
-def render(shot, stepper, camera, rng, size=(1600, 1000), random_bg=True):
+def render(shot, stepper, camera, rng, size=(1600, 1000), random_bg=True, marks=None):
     """`camera` is a PhoneShot (which sets its own image size and gets the
-    phone-photo look) or a pooltool CameraState."""
+    phone-photo look) or a pooltool CameraState. `marks` are the rail sights;
+    pass them in to know where they are, otherwise they're random."""
     phone = isinstance(camera, PhoneShot)
     size = camera.size if phone else size
     iterator, _ = stepper.iterator(shot, size, 1.0)
@@ -432,9 +615,11 @@ def render(shot, stepper, camera, rng, size=(1600, 1000), random_bg=True):
     img = np.ascontiguousarray(a[::-1, :, :3])  # BGR for OpenCV
     if random_bg:
         img = replace_key(img, rng)
+    centers = [b.state.rvw[0][:2] for b in shot.balls.values() if b.state.rvw[0][0] > -1]
+    room = room_lights(rng)
+    img = draw_table_marks(img, centers, marks or rail_marks(rng), room, rng)
     if phone:
-        centers = [b.state.rvw[0][:2] for b in shot.balls.values() if b.state.rvw[0][0] > -1]
-        img = phone_look(add_glare(img, centers, rng), rng)
+        img = phone_look(add_glare(img, centers, room), rng)
     return img
 
 
