@@ -163,22 +163,45 @@ def best_next_p(balls, cue, group, sigma):
     return best
 
 
+@dataclass(frozen=True)
+class Planner:
+    """How far the bot thinks ahead. The defaults are the bot that made the labels."""
+    depth: int = 1  # shots ahead used to judge position: 1, or 2
+    bih_position: bool = False  # ball in hand: choose the cue spot by the next shot too, not just make chance
+
+
+HEAD_STRING = L / 4  # APA 8-ball: after a break scratch the cue ball goes behind this line
+KITCHEN_GRID = np.stack(np.meshgrid(np.linspace(0.06, W - 0.06, 11), np.linspace(0.06, HEAD_STRING - 0.02, 6)), -1).reshape(-1, 2)
+
+
+def _bih_targets(group, balls, cue, kitchen):
+    """Legal targets. With ball in hand behind the head string only balls on or past the
+    line count (if there are none we allow any; the real rule spots a ball)."""
+    tg = targets_for(group, balls)
+    if cue is None and kitchen:
+        tg = [t for t in tg if balls[t][1] >= HEAD_STRING] or tg
+    return tg
+
+
 def _cue_spot_ok(xy, balls):
     if not (R < xy[0] < W - R and R < xy[1] < L - R):
         return False
     return all(np.linalg.norm(xy - v) > 2 * R + 1e-3 for v in balls.values())
 
 
-def candidate_pots(balls, cue, group, sigma):
-    """List of (p, cue_xy, target, pocket_index, geo)."""
+def candidate_pots(balls, cue, group, sigma, kitchen=False, spots_per_pot=1):
+    """List of (p, cue_xy, target, pocket_index, geo). kitchen: ball in hand is behind
+    the head string. spots_per_pot: ball-in-hand cue spots kept for each pot."""
     cands = []
-    for t in targets_for(group, balls):
+    for t in _bih_targets(group, balls, cue, kitchen):
         others = np.array([v for k, v in balls.items() if k != t]).reshape(-1, 2)
         geo = pot_geometry(balls[t], others)
         if not geo["ok"].any():
             continue
         if cue is not None:
             spots = [cue]
+        elif kitchen:
+            spots = [xy for xy in KITCHEN_GRID if _cue_spot_ok(xy, balls)]
         else:  # ball in hand: a few spots behind each pot, slightly off line for position
             spots = []
             for k in np.flatnonzero(geo["ok"]):
@@ -195,6 +218,19 @@ def candidate_pots(balls, cue, group, sigma):
             for k in np.flatnonzero(p > 0.02):
                 cands.append((float(p[k]), np.asarray(xy, float), t, int(k), geo))
     cands.sort(key=lambda c: -c[0])
+    if spots_per_pot > 1:
+        # the N_CANDIDATES best pots, each with several spread-out spots that keep most of the make chance
+        gap = 0.1 if kitchen else 0.03
+        pots = {}
+        for c in cands:
+            key = (c[2], c[3])
+            if key not in pots:
+                if len(pots) < N_CANDIDATES:
+                    pots[key] = [c]
+            elif (len(pots[key]) < spots_per_pot and c[0] >= 0.7 * pots[key][0][0]
+                  and all(np.linalg.norm(c[1] - q[1]) >= gap for q in pots[key])):
+                pots[key].append(c)
+        return [c for v in pots.values() for c in v]
     # keep the best spot per (target, pocket)
     seen, out = set(), []
     for c in cands:
@@ -294,9 +330,9 @@ def _phys_pot(balls, cue_xy, t, k, geo, V, b, a, group, phi_offset=0.0):
     return o, phi % 360
 
 
-def plan_shot_fast(balls, cue, group, sigma):
+def plan_shot_fast(balls, cue, group, sigma, kitchen=False):
     on_eight = not any(b in balls for b in group)
-    cands = candidate_pots(balls, cue, group, sigma)
+    cands = candidate_pots(balls, cue, group, sigma, kitchen)
     if not cands:
         return None
     ids = list(balls)
@@ -345,9 +381,148 @@ def plan_shot_fast(balls, cue, group, sigma):
     return best
 
 
-def fallback_shot(balls, cue, group):
+def _next_probs(balls, cues, group, sigma):
+    """Make chances of every next shot from many cue positions (C,2):
+    [(target, geo, p (C,K))]. Same numbers as best_next_p, vectorized."""
+    out = []
+    for t in targets_for(group, balls):
+        others = np.array([v for k, v in balls.items() if k != t]).reshape(-1, 2)
+        geo = pot_geometry(balls[t], others)
+        if geo["ok"].any():
+            out.append((t, geo, shot_probs(cues, geo, others, sigma)))
+    return out
+
+
+def _next_best(balls, cues, group, sigma):
+    """best_next_p for many cue positions at once (C,)."""
+    best = np.zeros(len(cues))
+    for _, _, p in _next_probs(balls, cues, group, sigma):
+        best = np.maximum(best, p.max(1))
+    return best
+
+
+N_NEXT = 3  # two shots ahead: next pots considered from each predicted cue position
+N_DEEP = 15  # two shots ahead: first shots (best by one-shot value) looked at deeper
+
+
+def _next_value(balls, cues, group, sigma):
+    """Value (C,) of the next shot from each cue position, counting the shot after it:
+    max over next pots and actions of p2 * (0.15 + 0.85 * best p3)."""
+    val = np.zeros(len(cues))
+    probs = _next_probs(balls, cues, group, sigma)
+    if not probs:
+        return val
+    if not any(b in balls for b in group):  # the next shot is the 8: making it wins
+        return np.max([p.max(1) for _, _, p in probs], axis=0)
+    allp = np.concatenate([p for _, _, p in probs], axis=1)  # (C, T*6)
+    jobs = []  # (cue index, target index, pocket, p2)
+    for c in range(len(cues)):
+        for j in np.argsort(-allp[c])[:N_NEXT]:
+            if allp[c, j] > 0.02:
+                jobs.append((c, j // 6, j % 6, allp[c, j]))
+    if not jobs:
+        return val
+    acts = np.array(ACTIONS)
+    ids = list(balls)
+    geos = [probs[ti][1] for _, ti, _, _ in jobs]
+    ok, cue_f, pk, ks = fastplan.predict_pot_batch(
+        [cues[c] for c, _, _, _ in jobs], [g["ghost"][j[2]] for g, j in zip(geos, jobs)],
+        [g["uhat"][j[2]] for g, j in zip(geos, jobs)], [g["d2"][j[2]] for g, j in zip(geos, jobs)],
+        [probs[j[1]][0] for j in jobs], acts, ids, np.array([balls[i] for i in ids]))
+    n_act = len(acts)
+    tis = np.repeat([j[1] for j in jobs], n_act)
+    p3 = np.zeros(len(tis))
+    for ti in set(tis.tolist()):
+        m = (tis == ti) & ok & ~pk
+        if m.any():
+            rest = {k: v for k, v in balls.items() if k != probs[ti][0]}
+            p3[m] = _next_best(rest, cue_f[m], group, sigma)
+    p2 = np.repeat([j[3] for j in jobs], n_act)
+    v = np.where(ok & ~pk, p2 * (0.15 + 0.85 * p3 * np.where(ks, 0.6, 1.0)), 0.0)
+    np.maximum.at(val, np.repeat([j[0] for j in jobs], n_act), v)
+    return val
+
+
+def plan_shot_ahead(balls, cue, group, sigma, planner, kitchen=False):
+    """plan_shot_fast with the Planner options. Shots are chosen by the deeper value;
+    Plan.value stays the one-shot value, so pot-or-safety is decided on the usual scale."""
+    on_eight = not any(b in balls for b in group)
+    spots = 6 if cue is None and planner.bih_position else 1
+    cands = candidate_pots(balls, cue, group, sigma, kitchen, spots)
+    if not cands:
+        return None
+    ids = list(balls)
+    acts = np.array(ACTIONS)
+    n_act = len(acts)
+    ok, cue_f, pk, ks = fastplan.predict_pot_batch(
+        [c[1] for c in cands], [c[4]["ghost"][c[3]] for c in cands], [c[4]["uhat"][c[3]] for c in cands],
+        [c[4]["d2"][c[3]] for c in cands], [c[2] for c in cands], acts, ids, np.array([balls[i] for i in ids]))
+    good = ok & ~pk
+    targets = np.repeat([c[2] for c in cands], n_act)
+    p1 = np.repeat([c[0] for c in cands], n_act)
+    keep = np.where(ks, 0.6, 1.0)  # predictions that end in a kiss are less sure
+    rest = {t: {k: v for k, v in balls.items() if k != t} for t in set(targets.tolist())}
+    if on_eight:
+        val = p1.copy()
+    else:
+        nxt = np.zeros(len(p1))
+        for t in rest:
+            m = good & (targets == t)
+            if m.any():
+                nxt[m] = _next_best(rest[t], cue_f[m], group, sigma)
+        val = p1 * (0.15 + 0.85 * nxt * keep)
+    order = np.array([j for j in np.argsort(-val, kind="stable") if good[j]], int)
+    if planner.depth > 1 and not on_eight and len(order):
+        order = order[:N_DEEP]
+        deep = np.zeros(len(order))
+        for t in set(targets[order].tolist()):
+            m = targets[order] == t
+            deep[m] = _next_value(rest[t], cue_f[order[m]], group, sigma)
+        order = order[np.argsort(-p1[order] * (0.15 + 0.85 * deep * keep[order]), kind="stable")]
+    best, best_key = None, 0.0
+    offsets = {}
+    for rnd in range(2):
+        for j in order[rnd * N_VERIFY:(rnd + 1) * N_VERIFY]:
+            ci, ai = divmod(int(j), n_act)
+            p, cue_xy, t, k, geo = cands[ci]
+            V, b, a = ACTIONS[ai]
+            r = _phys_pot(balls, cue_xy, t, k, geo, V, b, a, group, offsets.get(ci, 0.0))
+            if r is None:
+                continue
+            o, phi = r
+            g = geo["ghost"][k] - cue_xy
+            offsets[ci] = (phi - math.degrees(math.atan2(g[1], g[0])) + 180) % 360 - 180
+            res = judge(o, group, balls, POCKET_IDS[k])
+            if on_eight:
+                v1 = key = p if res == "win" else -1.0
+            elif res == "continue" and t in o.pocketed:
+                v1 = key = p * (0.15 + 0.85 * best_next_p(o.balls, o.cue, group, sigma))
+                if planner.depth > 1:
+                    key = p * (0.15 + 0.85 * float(_next_value(o.balls, o.cue[None], group, sigma)[0]))
+            else:
+                continue
+            if best is None or key > best_key:
+                best, best_key = Plan(cue_xy, t, POCKET_IDS[k], V, phi, a, b, v1, p), key
+        if best is not None and best.value > 0:
+            break
+    return best
+
+
+def fallback_shot(balls, cue, group, kitchen=False):
     """No pot found: roll into the best visible legal ball (or anything)."""
-    tg = targets_for(group, balls)
+    tg = _bih_targets(group, balls, cue, kitchen)
+    if cue is None and kitchen:
+        free = [xy for xy in KITCHEN_GRID if _cue_spot_ok(xy, balls)]
+        for t in tg:
+            others = np.array([v for k, v in balls.items() if k != t]).reshape(-1, 2)
+            for xy in free:
+                if len(others) == 0 or (seg_dist(others, xy, balls[t]) >= 2 * R).all():
+                    cue = xy
+                    break
+            if cue is not None:
+                break
+        if cue is None:
+            cue = free[0]
     if cue is None:
         # ball in hand: put it 0.3 m from the first target, on a free spot
         for t in tg:
@@ -374,14 +549,16 @@ SAFETY_CUTS = (-0.8, -0.4, 0.0, 0.4, 0.8)  # aim offset across the ball, in unit
 SAFETY_WEIGHT = 0.35
 
 
-def plan_safety(balls, cue, group, opp_group, sigma):
+def plan_safety(balls, cue, group, opp_group, sigma, kitchen=False):
     """Legal contacts (first hit own ball, then a rail) scored by how bad a shot
     they leave the opponent: value = SAFETY_WEIGHT * (1 - opponent's best p)."""
-    tg = targets_for(group, balls)
+    tg = _bih_targets(group, balls, cue, kitchen)
     ref = cue if cue is not None else np.array([W / 2, L / 2])
     tg = sorted(tg, key=lambda t: np.linalg.norm(balls[t] - ref))[:3]  # nearest three
     spots = [cue] if cue is not None else []
-    if cue is None:  # ball in hand: try spots around each target
+    if cue is None and kitchen:
+        spots = [xy for xy in KITCHEN_GRID[::4] if _cue_spot_ok(xy, balls)]
+    elif cue is None:  # ball in hand: try spots around each target
         for t in tg:
             for ang in np.linspace(0, 2 * np.pi, 6, endpoint=False):
                 xy = balls[t] + 0.25 * np.array([math.cos(ang), math.sin(ang)])
@@ -409,13 +586,15 @@ def plan_safety(balls, cue, group, opp_group, sigma):
     return best
 
 
-def plan_safety_fast(balls, cue, group, opp_group, sigma):
+def plan_safety_fast(balls, cue, group, opp_group, sigma, kitchen=False):
     """Like plan_safety, but rank contacts with fastplan and simulate only the top few."""
-    tg = targets_for(group, balls)
+    tg = _bih_targets(group, balls, cue, kitchen)
     ref = cue if cue is not None else np.array([W / 2, L / 2])
     tg = sorted(tg, key=lambda t: np.linalg.norm(balls[t] - ref))[:3]
     spots = [cue] if cue is not None else []
-    if cue is None:
+    if cue is None and kitchen:
+        spots = [xy for xy in KITCHEN_GRID[::4] if _cue_spot_ok(xy, balls)]
+    elif cue is None:
         for t in tg:
             for ang in np.linspace(0, 2 * np.pi, 6, endpoint=False):
                 xy = balls[t] + 0.25 * np.array([math.cos(ang), math.sin(ang)])
@@ -464,17 +643,24 @@ def plan_safety_fast(balls, cue, group, opp_group, sigma):
         if best is None or val > best.value:
             best = Plan(cxy, t, "", V, phi % 360, 0.0, 0.0, val, 0.0, {"safety": True})
     if best is None and any_line:  # predictions found nothing legal: full physics search
-        best = plan_safety(balls, cue, group, opp_group, sigma)
+        best = plan_safety(balls, cue, group, opp_group, sigma, kitchen)
     return best
 
 
-def choose(balls, cue, group, opp_group, sigma):
-    pot = (plan_shot_fast if FAST else plan_shot)(balls, cue, group, sigma)
+def choose(balls, cue, group, opp_group, sigma, planner=Planner(), kitchen=False):
+    if planner != Planner():
+        pot = plan_shot_ahead(balls, cue, group, sigma, planner, kitchen)
+    elif FAST:
+        pot = plan_shot_fast(balls, cue, group, sigma, kitchen)
+    else:
+        if kitchen:
+            raise ValueError("the all-physics planner has no head string rule")
+        pot = plan_shot(balls, cue, group, sigma)
     if pot is not None and pot.value >= SAFETY_WEIGHT:
         return pot
-    safe = (plan_safety_fast if FAST else plan_safety)(balls, cue, group, opp_group, sigma)
+    safe = (plan_safety_fast if FAST else plan_safety)(balls, cue, group, opp_group, sigma, kitchen)
     cands = [x for x in (pot, safe) if x is not None]
-    return max(cands, key=lambda x: x.value) if cands else fallback_shot(balls, cue, group)
+    return max(cands, key=lambda x: x.value) if cands else fallback_shot(balls, cue, group, kitchen)
 
 
 def execute(plan, balls, skill, rng):
@@ -487,23 +673,36 @@ def execute(plan, balls, skill, rng):
 
 
 # -------------------------------------------------------------- game ----
-def play_game(balls, cue, group_a, skill="semipro", seed=0, max_shots=120, log=False):
+def play_game(balls, cue, group_a, skill="semipro", seed=0, max_shots=120, log=False,
+              planners=None, head_string=False):
     """Player A (at the table, cue=None means ball in hand) has group_a.
+    planners: {"A": Planner, "B": Planner}, default the standard bot for both.
+    head_string: a break scratch (cue=None at the start) gives ball in hand behind
+    the head string only, as in APA 8-ball. Off by default, like the existing labels.
     Returns (winner 'A'/'B'/None, shots, history)."""
     rng = np.random.default_rng(seed)
     sigma = math.radians(SKILLS[skill]["phi_deg"])
     groups = {"A": group_a, "B": STRIPES if group_a is SOLIDS else SOLIDS}
     balls = {k: np.asarray(v, float) for k, v in balls.items()}
+    planners = planners or {"A": Planner(), "B": Planner()}
     player, hist = "A", []
     for n in range(max_shots):
         group = groups[player]
-        plan = choose(balls, cue, group, groups["B" if player == "A" else "A"], sigma)
+        kitchen = head_string and n == 0 and cue is None
+        t0 = time.perf_counter()
+        plan = choose(balls, cue, group, groups["B" if player == "A" else "A"], sigma,
+                      planners[player], kitchen)
+        secs = time.perf_counter() - t0
         out = execute(plan, balls, skill, rng)
         res = judge(out, group, balls, plan.pocket)
+        if (kitchen and res in ("continue", "turnover") and balls[out.first_hit][1] < HEAD_STRING
+                and balls[plan.target][1] >= HEAD_STRING):
+            res = "foul"  # hit a ball behind the head string first
         if log:
             hist.append({"player": player, "target": plan.target, "pocket": plan.pocket, "p": plan.p,
                          "made": out.pocketed.get(plan.target) == plan.pocket and plan.pocket != "",
-                         "bih": cue is None, "safety": bool(plan.notes.get("safety")), "res": res, "pocketed": sorted(out.pocketed)})
+                         "bih": cue is None, "safety": bool(plan.notes.get("safety")), "res": res, "pocketed": sorted(out.pocketed),
+                         "secs": secs})
         other = "B" if player == "A" else "A"
         if res == "win":
             return player, n + 1, hist
