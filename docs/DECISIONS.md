@@ -14,6 +14,17 @@ When a decision is reversed, add a new entry that points back to the old one rat
 
 ---
 
+## 2026-12-19
+
+### Bot planning two shots ahead, and ball-in-hand spots picked by the next shot: not adopted (boris: "Yes" to building and testing)
+- **Decision:** `core/bot.py` has a `Planner` option: `depth=2` judges position by the next two shots instead of one, `bih_position=True` picks ball-in-hand cue spots by the next shot as well as make chance. Neither reached the 53% cutoff set before the match, so the default stays the one-shot planner that made the labels. `play_game(head_string=True)` adds the APA rule that a break scratch gives ball in hand behind the head string at a ball outside it. It is off by default, so `label_breaks.py` still uses ball in hand anywhere.
+- **Test:** `experiments/bot_match.py`, semi-pro error for both sides, head string rule on. Each board is played 4 times (each bot first, as solids and as stripes). No boards from the clean test or 32-game training sets. Ranges are a bootstrap over boards. The default bot was checked to play the same games as before the change (90 boards).
+- **Result:** two shots ahead wins **51.3% [49.8%, 52.8%]** (1,000 random boards, 4,000 games) at 83 vs 75 ms planning per shot. Ball-in-hand spots win **49.6% [48.3%, 50.9%]** (999 scratch boards, 3,996 games; 1 board dropped on a pooltool assertion error). The two were not combined, since neither helped clearly.
+- **Also seen:** in 300 logged games of the default bot, 48% of turns ended on a safety, 43% on a pot attempt and 9% on a fallback shot. Pots rated above 95% went in 93% of the time, pots rated 70-85% only 68%. First-turn runouts were about 2% of games in the matches.
+- **Alternatives:** adopt two shots ahead anyway (small possible gain, but every label would need redoing); plan 3+ shots ahead or allow for position error (not tried).
+- **Also checked:** solids and stripes playouts already share random seeds, but per-game results are uncorrelated (+0.01 [-0.05, +0.07] on the clean boards, -0.03 [-0.08, +0.01] on the 32-game training boards), so pairing does not cut label noise.
+- **Tradeoff:** the options stay in the code unused. Labels for the ~15% of boards with a break scratch were made under the wrong ball-in-hand rule until those are redone.
+
 ## 2026-12-16
 
 ### Set network over ball tokens, prepared for Colab (idea 5; boris: "yes")
