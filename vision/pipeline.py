@@ -25,8 +25,8 @@ from scipy.optimize import linear_sum_assignment
 from ball_height import camera_position, correct_height
 from balls_ref import BALL_RGB
 from pockets import warp_with_keypoints
-from geometry import (BALL_R_PX, PX_PER_M, SOLIDS, STRIPES, TABLE_L, TABLE_W, WARP_H, WARP_W,
-                      px_to_table, to_row)
+from geometry import (BALL_R, BALL_R_PX, SOLIDS, STRIPES, TABLE_L, TABLE_W, WARP_H, WARP_W,
+                      px_to_table, table_to_px, to_row)
 
 CUSHION = 0.05  # m, cloth-covered cushion top between the felt edge we see and the playing surface
 
@@ -113,7 +113,7 @@ def refine_corners(hull, rough):
 
 
 def warp_table(img, corners, flip=False, cushion=CUSHION):
-    """Warp so the playing surface fills WARP_W x WARP_H, long axis vertical.
+    """Warp to the WARP_W x WARP_H table image (see geometry.py), long axis vertical.
     `corners` are the outer cushion (cloth) edge, any order."""
     tl, tr, br, bl = order_corners(corners)
     top, left = np.linalg.norm(tr - tl), np.linalg.norm(bl - tl)
@@ -122,8 +122,8 @@ def warp_table(img, corners, flip=False, cushion=CUSHION):
         src = np.float32([tr, br, bl, tl])
     if flip:
         src = np.roll(src, 2, axis=0)
-    c = cushion * PX_PER_M
-    dst = np.float32([[-c, -c], [WARP_W + c, -c], [WARP_W + c, WARP_H + c], [-c, WARP_H + c]])
+    c = cushion
+    dst = np.float32([table_to_px(*p) for p in [(-c, TABLE_L + c), (TABLE_W + c, TABLE_L + c), (TABLE_W + c, -c), (-c, -c)]])
     M = cv2.getPerspectiveTransform(src, dst)
     return cv2.warpPerspective(img, M, (WARP_W, WARP_H), flags=cv2.INTER_LINEAR), M
 
@@ -141,7 +141,8 @@ def detect_balls(warp, ref_hsv):
         return out
     yy, xx = np.mgrid[:warp.shape[0], :warp.shape[1]]
     for x, y, _ in circles[0]:
-        if not (r * 0.6 < x < WARP_W - r * 0.6 and r * 0.6 < y < WARP_H - r * 0.6):
+        tx, ty = px_to_table(x, y)
+        if not (0.6 * BALL_R < tx < TABLE_W - 0.6 * BALL_R and 0.6 * BALL_R < ty < TABLE_L - 0.6 * BALL_R):  # on the border
             continue
         disk = (xx - x) ** 2 + (yy - y) ** 2 <= (0.8 * r) ** 2
         frac = (mask[disk] == 0).mean()

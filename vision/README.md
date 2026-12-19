@@ -58,8 +58,8 @@ but looks nothing like a real table; it's kept for quick tests only.
 
 1. **Table**: segment the cloth by its color, take the convex hull, fit a line
    to the middle of each side (corner pockets chamfer the corners) and
-   intersect them. Homography to a 495×990 px image of the playing surface
-   (500 px/m), with the cushion width (5 cm) cropped off. Manual `--corners`
+   intersect them. Homography to a 545×1041 px image of the playing surface
+   (500 px/m) plus a 5 cm border, so balls against a rail stay in the picture. Manual `--corners`
    override for when segmentation fails.
 2. **Orientation**: long side is made vertical automatically. Which end is the
    break end can't be told from a photo alone, so the user says so (`--flip`;

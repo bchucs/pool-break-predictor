@@ -182,3 +182,9 @@ When a decision is reversed, add a new entry that points back to the old one rat
 - **The earlier real-photo comparison was unreliable:** it graded against hand-marked pockets. One table layout fits the sights in all 11 photos to about 1 px, while those pocket marks are off by about 5 px (median) and 13 px (90th percentile).
 - **Fairer check:** hide half the sights in each real photo and predict them. Pockets only: 7.3 mm median, 15.5 mm p90. Pockets plus the other sights: 1.6 mm and 4.2 mm, better in 11 of 11 photos.
 - **Limits:** one table, errors measured at the rail and not at the balls, and the sight layout was learned from the other 10 photos of the same table. On a new table it would have to be estimated from a single photo.
+
+### Vision: 5 cm border around the flattened table
+- **Decision (2026-12-19, boris: "Yes"):** the flattened table image keeps 5 cm past the cushion line on every side, in the training images and the pipeline (`BORDER` in `vision/geometry.py`). It is now 545x1041 px, was 495x991. Scale stays 500 px/m.
+- **Alternatives:** keep cutting at the cushion line; a raw-photo ball detector that needs no flattening.
+- **Why:** balls stand 2.9 cm above the cloth, so from an angle one against a rail lands past the cushion line. Over 5,000 simulated shots (73,106 balls) the share of balls with their center outside the image fell from 0.82% to 0.007%, and the share with a clipped box from 6.2% to 0.12%. Half-visible balls without a label also teach the detector to ignore the rail.
+- **Tradeoff:** ball detectors trained before this saw tightly cut images, so they need retraining (already planned), and older `balls/` training sets must not be mixed with new ones. The detector now also sees cushions, pocket mouths and a little rail. Pocket and dot training images are unchanged.

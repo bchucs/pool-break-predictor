@@ -27,10 +27,13 @@ TABLE_W: float = META["table_w"]
 TABLE_L: float = META["table_l"]
 BALL_R: float = META["ball_radius"]
 
-# Warped "table image": playing surface only (cushion nose to cushion nose).
+# Warped "table image": the playing surface (cushion nose to cushion nose) plus
+# a border. Balls stand above the cloth, so from an angle one against a rail
+# lands up to ~3 cm past the cushion line; the border keeps it in the picture.
 PX_PER_M = 500.0
-WARP_W = int(round(TABLE_W * PX_PER_M))
-WARP_H = int(round(TABLE_L * PX_PER_M))
+BORDER = 0.05  # m, on every side
+WARP_W = int(round((TABLE_W + 2 * BORDER) * PX_PER_M))
+WARP_H = int(round((TABLE_L + 2 * BORDER) * PX_PER_M))
 BALL_R_PX = BALL_R * PX_PER_M
 
 BALL_IDS = ["cue"] + [str(i) for i in range(1, 16)]
@@ -46,11 +49,11 @@ def px_to_table(u: float, v: float) -> tuple[float, float]:
     (y = 0), so a portrait photo with the break end at the bottom reads
     naturally.
     """
-    return u / PX_PER_M, TABLE_L - v / PX_PER_M
+    return u / PX_PER_M - BORDER, TABLE_L + BORDER - v / PX_PER_M
 
 
 def table_to_px(x: float, y: float) -> tuple[float, float]:
-    return x * PX_PER_M, (TABLE_L - y) * PX_PER_M
+    return (x + BORDER) * PX_PER_M, (TABLE_L + BORDER - y) * PX_PER_M
 
 
 def to_row(balls: dict[str, tuple[float, float]]) -> dict:

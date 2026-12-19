@@ -11,10 +11,10 @@ from __future__ import annotations
 
 import numpy as np
 
-from geometry import BALL_R, PX_PER_M, TABLE_L
+from geometry import BALL_R, BORDER, PX_PER_M, TABLE_L
 
 # table meters -> flattened-table pixels (same as geometry.table_to_px)
-_TABLE_TO_WARP = np.array([[PX_PER_M, 0, 0], [0, -PX_PER_M, TABLE_L * PX_PER_M], [0, 0, 1.0]])
+_TABLE_TO_WARP = np.array([[PX_PER_M, 0, BORDER * PX_PER_M], [0, -PX_PER_M, (TABLE_L + BORDER) * PX_PER_M], [0, 0, 1.0]])
 
 
 def camera_position(H, size):
