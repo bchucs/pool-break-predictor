@@ -14,6 +14,13 @@ When a decision is reversed, add a new entry that points back to the old one rat
 
 ---
 
+## 2026-12-28
+
+### Safety cutoff matches dropped (boris: "1")
+- **Decision:** `Planner(safety_cutoff=...)` and `bot_match.py --safety-cutoff` exist, but the planned matches (0.25 and 0.15 vs 0.35) were not run.
+- **Why:** in 300 logged default-bot games, 591 of 1,051 safeties had no makeable pot at all, and only 103 came from a pot valued 0.15 to 0.35, the only range a lower cutoff changes. The bot plays safe mostly because its shot search (direct pots only, no banks or combos) finds nothing.
+- **Tradeoff:** the bot may still play safe more than a real semi-pro; widening its shot search is the lever if that matters later.
+
 ## 2026-12-19
 
 ### Bot planning two shots ahead, and ball-in-hand spots picked by the next shot: not adopted (boris: "Yes" to building and testing)
