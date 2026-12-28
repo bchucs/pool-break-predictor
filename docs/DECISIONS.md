@@ -206,3 +206,14 @@ When a decision is reversed, add a new entry that points back to the old one rat
 - **Alternatives:** keep cutting at the cushion line; a raw-photo ball detector that needs no flattening.
 - **Why:** balls stand 2.9 cm above the cloth, so from an angle one against a rail lands past the cushion line. Over 5,000 simulated shots (73,106 balls) the share of balls with their center outside the image fell from 0.82% to 0.007%, and the share with a clipped box from 6.2% to 0.12%. Half-visible balls without a label also teach the detector to ignore the rail.
 - **Tradeoff:** ball detectors trained before this saw tightly cut images, so they need retraining (already planned), and older `balls/` training sets must not be mixed with new ones. The detector now also sees cushions, pocket mouths and a little rail. Pocket and dot training images are unchanged.
+
+### Vision: align the table with pockets plus rail sights
+- **Decision (2026-12-19, boris approved):** `vision/dots.py` fits the camera to the six pockets and the detected rail sights together, and estimates where this table's sights sit (distance from the cushion, height, spacing) from the same photo. With fewer than 8 matched sights, or a fit that doesn't make sense, the pipeline uses the pockets alone as before.
+- **Checked on:** 40 held-out renders with simulated pocket errors. Pockets 4 px off: worst table point 12 mm with pockets, 4 mm with sights. 10 px off: 32 mm and 8 mm. Never more than 1 mm worse than pockets alone, including with 15 false sights added.
+- **Tradeoff:** a third model to train and run, at 1280 px, so it's slower. It assumes an uncropped photo.
+
+### Vision: the 20,000 render set, made on a cloud VM
+- **Decision (2026-12-19, boris approved):** render on a Google Cloud Spot VM (c2d-highcpu-56) instead of the Mac. A 10-image comparison gave the same labels and near-identical pictures.
+- **Package:** `vision/colab/data3d_any.zip`, with photos shrunk from 1600 to 1280 px, the largest size any model trains at. Seeds are recorded (seed 100, chunks of 200), so the originals can be rendered again.
+- **Result:** all 20,000 rendered (18,000 train, 2,000 val, every image labeled for pockets, sights and balls). The zip is 5.4 GB. The Spot VM was reclaimed once, after the render had finished.
+- **Training settings:** 40 epochs for pockets and balls (was 80 on 5,000 images), 15 for sights. More images per epoch, so still about twice the training steps for the first two.

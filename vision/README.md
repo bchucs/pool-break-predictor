@@ -45,6 +45,10 @@ uv run python train_yolo.py out/data3d/pockets/data.yaml --pose --model yolo11n-
 uv run python train_yolo.py out/data3d/balls/data.yaml --model yolo11n.pt --epochs 80 --scale 0.15 --name balls
 ```
 
+The raw photos also get labels for the rail's sights (the dots or diamonds), for
+a third detector. `dots.py` fits the table to the pockets and sights together
+(`pipeline.py --dot-weights`), and uses the pockets alone when a table has none.
+
 After the ball detector, `pipeline.py` drops double detections (two boxes on one
 ball, keeping the surer one) and `ball_height.py` corrects each position for the
 ball's height above the cloth, using the camera position worked out from the
