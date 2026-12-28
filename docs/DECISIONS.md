@@ -16,6 +16,12 @@ When a decision is reversed, add a new entry that points back to the old one rat
 
 ## 2026-12-28
 
+### Small test: does the position after a few shots predict who wins? (boris: "do 100 games")
+- **Test:** 100 full default-bot games (50 boards outside the test sets, each played as solids and as stripes, head string rule off). The layout after 0, 4 and 8 shots, compared with who won. Ranges are bootstrap 95%.
+- **Result:** almost no signal. Correlation with "player A won" (games still going): hand-made score difference +0.04 [-0.15, +0.28] at the start, +0.03 [-0.17, +0.22] after 4 shots, +0.08 [-0.14, +0.27] after 8. Balls-left difference after 8 shots +0.15 [-0.06, +0.34]. Who is at the table after 4 shots +0.08. A 5-fold logistic fit on these was no better than chance (too few games to fit). After 8 shots 10 games were already over; a short playout that counts those exactly and the rest as unknown correlates +0.21 [+0.03, +0.36] with the result, all of it from the finished games.
+- **Conclusion:** a short playout scored with the hand-made score would mostly replace a game's result with noise. Not building it for now.
+- **Tradeoff:** 100 games is small (ranges about ±0.2); a weak real link could still be there.
+
 ### Safety cutoff matches dropped (boris: "1")
 - **Decision:** `Planner(safety_cutoff=...)` and `bot_match.py --safety-cutoff` exist, but the planned matches (0.25 and 0.15 vs 0.35) were not run.
 - **Why:** in 300 logged default-bot games, 591 of 1,051 safeties had no makeable pot at all, and only 103 came from a pot valued 0.15 to 0.35, the only range a lower cutoff changes. The bot plays safe mostly because its shot search (direct pots only, no banks or combos) finds nothing.
