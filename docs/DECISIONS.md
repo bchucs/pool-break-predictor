@@ -16,6 +16,14 @@ When a decision is reversed, add a new entry that points back to the old one rat
 
 ## 2026-12-28
 
+### Confidence test: the model's surest picks are clearly better (cutoff and display not decided)
+- **Test:** `experiments/confidence_test.py` ranks the 999 clean boards (32 games per group) by the size of the predicted win-rate difference, using the saved GBM (`gbm_20261216_210618`, clean corr +0.338, not the +0.368 F12 model, which was never saved). Nothing was trained.
+- **Result:** share of picks matching the 32-game winner (ties left out), and win-rate gain over the other group, with bootstrap 95% ranges: all boards 62% [59, 65], +3.8 points; surest half 69% [64, 73], +6.2; surest 30% 72% [66, 77], +7.8; surest 20% 77% [70, 84], +9.5; surest 10% 82% [72, 89], +11.2.
+- **Sizes are close to right:** in the top fifth the model predicts +9.7 points and the games show +9.5. Label-on-prediction slope over all boards is 0.87, so it overstates slightly.
+- **Proposed, waiting for boris:** three levels by predicted difference. Strong pick at 6.5+ points (21% of boards, 76% right, +9.1), lean at 3 to 6.5 (32%, 63%, +3.8), toss-up under 3 (47%, 55%, +1.4).
+- **Alternatives:** no pick below a single cutoff; always pick and only show the predicted difference.
+- **Tradeoff:** a higher cutoff is right more often but stays silent on more boards. Cutoffs were chosen on the same 999 boards that score them, and they need resetting if the model or labels change. The gains are for the semi-pro bot, not real players.
+
 ### Vision: real photos from pix2pockets as an extra training set (boris: "Yes")
 - **Decision:** `vision/pix2pockets_data.py` turns the pix2pockets dataset (Schiøtt, Petersen and Papadopoulos, SCIA 2025, CC BY 4.0; `8-Ball-Pool-3.zip`, 247 labelled frames, mostly tournament broadcasts of 7 and 9 ft tables) into our three YOLO sets: pockets (6 keypoints), dots and flattened balls. They label balls and rail sights but not pockets, so the six pocket points come from a camera fitted to their sight labels, then checked by eye on contact sheets. 245 of 247 fitted (median sight miss 0.5 px per 1600 px); the 2 with too few sights are dropped. Output goes to `vision/out/pix2pockets/data` (not committed) with a CREDITS.md.
 - **Alternatives:** mark pockets by hand (slower, and our hand marks on boris's photos were ~5 px off); use only their ball boxes on the unflattened photo (doesn't match how our ball model sees tables).
