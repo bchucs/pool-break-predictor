@@ -55,6 +55,15 @@ ball's height above the cloth, using the camera position worked out from the
 warp. Use uncropped photos: it assumes the lens center is the photo's center.
 `eval3d.py score --no-height` turns the correction off, to compare.
 
+Real photos: `pix2pockets_data.py` turns the pix2pockets dataset (CC BY 4.0,
+credit Schiøtt, Petersen and Papadopoulos) into the same three sets, with the
+pockets fitted from their rail sight labels. Download `8-Ball-Pool-3.zip` from
+github.com/viktorseba/pix2pockets, unzip it into `out/pix2pockets/raw`, then
+`uv run python pix2pockets_data.py fit out/pix2pockets/raw/8-Ball-Pool-3` (draws
+contact sheets in `out/pix2pockets/sheets` to check) and
+`uv run python pix2pockets_data.py build out/pix2pockets`. Add the folders in
+`out/pix2pockets/data` to the train lists when training.
+
 The older 2D painter (`synth.py`, `pocket_data.py`, `yolo_data.py`) still works
 but looks nothing like a real table; it's kept for quick tests only.
 
