@@ -22,6 +22,15 @@ When a decision is reversed, add a new entry that points back to the old one rat
 - **Fit details:** the first fits put the camera under the cloth in 109 photos (a mirror solution that fits the sights equally well but moves pockets the wrong way, because sights sit 3.5 cm above the cloth), and straight-down views could slide toward a very wide lens close to the cloth. Fixes: only cameras above the cloth are accepted, the sight spacing is held near a quarter width / eighth length, and a weak prior on camera height settles the straight-down case.
 - **Tradeoff:** pockets are only as good as the sight labels and the assumed sight layout; the near pockets of angled views are hidden behind the cushion and can't be checked by eye. 9 ft tables come out with smaller balls on the flattened table (median radius 11.5 px vs 14.3 for 7 ft), and ball boxes are sized from their own labels. The set is mostly one tournament's tables, so it adds real camera and lighting variety rather than table variety. If they're published or used commercially, the CC BY credit has to go along.
 
+### Next directions for label noise: four separate threads (boris: "start 4 different threads one for each of these")
+- **Problem:** a full game's result barely depends on the opening layout. Games run about 15 shots with many turn changes, and the position after 4 or 8 shots does not predict the winner (entry below). The model sits at 0.37 on the clean boards against a likely ceiling of about 0.46.
+- **Directions, each in its own thread:**
+  1. Label the first turn (balls made before missing, as solids vs stripes) instead of the whole game. Cheaper (about 1/6 of a game) and tied directly to the layout, but a different question, so check it agrees with who wins.
+  2. Label at pro skill: less luck, so board differences may show through more clearly. Compare against semi-pro on a few hundred boards.
+  3. Show confidence: give a pick only when the model is sure, instead of chasing accuracy.
+  4. Widen the bot's shot search (banks, combos) so it plays safe less. Most work, unclear payoff.
+- **Tradeoff:** 1, 2 and 4 all touch `core/bot.py` and labeling, so their code changes need to go one at a time. CPU tests share the Mac (keep core counts low) or need a VM.
+
 ### Small test: does the position after a few shots predict who wins? (boris: "do 100 games")
 - **Test:** 100 full default-bot games (50 boards outside the test sets, each played as solids and as stripes, head string rule off). The layout after 0, 4 and 8 shots, compared with who won. Ranges are bootstrap 95%.
 - **Result:** almost no signal. Correlation with "player A won" (games still going): hand-made score difference +0.04 [-0.15, +0.28] at the start, +0.03 [-0.17, +0.22] after 4 shots, +0.08 [-0.14, +0.27] after 8. Balls-left difference after 8 shots +0.15 [-0.06, +0.34]. Who is at the table after 4 shots +0.08. A 5-fold logistic fit on these was no better than chance (too few games to fit). After 8 shots 10 games were already over; a short playout that counts those exactly and the rest as unknown correlates +0.21 [+0.03, +0.36] with the result, all of it from the finished games.
