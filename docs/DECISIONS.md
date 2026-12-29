@@ -18,12 +18,13 @@ When a decision is reversed, add a new entry that points back to the old one rat
 
 ### Pick command uses the averaged set network (boris: "Yes for both", to the switch and to the open-table merge)
 - **Decision:** `experiments/pick_group.py` now uses `models/setnet_avg5_20261229.pt`, the five set network runs averaged, packed by `experiments/pick_net.py`. PyTorch joins the main environment. `--model` still takes the old GBM file.
+- **Why:** on the 999 clean boards its correlation is 0.394 against 0.338 for the old model, difference +0.056 [+0.026, +0.085], and it is right more often on its surest half (73% against 69%). Over all boards it is right 63.1% against 62.0%, a difference that could be luck (+1.1 points [-1.6, +3.7]). Details in the 2026-12-28 entry on the averaged network.
 - **Cutoffs:** checked again and unchanged at 6.5 and 3 points. The network's predicted sizes are close to right (label-on-prediction slope 1.07 on the 9,616 dev boards, 0.98 on clean), and the same cutoffs give the same shares as before. Dev shares: strong 21%, lean 33%, toss-up 46%.
 - **Levels on the 999 clean boards:** strong pick 217 boards, 81% right [75, 86], +10.0 points; lean 330, 65% [60, 70], +4.6; toss-up 452, 53% [48, 58], +1.0. The old model had 209, 324 and 466 boards with 76%, 63% and 55% right.
 - **Checked:** rebuilt from ball positions alone, all 999 clean boards give the training run's predictions to within 0.000003, with the same picks.
 - **Open-table rule:** `open_table.py` uses the pick command's model by default, so it now uses the network too. One pick took 76 ms there against 131 ms with the GBM (24 boards). The rule stays off by default and no labels were made with it.
 - **Alternatives:** the F12 GBM (no PyTorch, smaller step up); keeping the saved GBM.
-- **Tradeoff:** a large install, and the model file lives only in `models/` on the Mac, like the others. Machines set up without uv need torch installed to use the open-table rule. Still not tested on a real photo end to end.
+- **Tradeoff:** a large install, and the model file lives only in `models/` on the Mac, like the others; if it is missing, the pick command says how to copy or rebuild it. Machines set up without uv need torch installed to use the open-table rule. Still not tested on a real photo end to end.
 
 ## 2026-12-28
 
