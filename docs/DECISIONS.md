@@ -16,6 +16,12 @@ When a decision is reversed, add a new entry that points back to the old one rat
 
 ## 2026-12-28
 
+### Confidence shown as three levels (boris: "I agree, three levels")
+- **Decision:** the predictor always names a group and the predicted win-rate gain, with one of three levels: strong pick (6.5+ points), lean (3 to 6.5), toss-up (under 3). Numbers behind the cutoffs are in the confidence test entry below.
+- **Alternatives:** no pick below a single cutoff (silent on about 4 boards in 5 at 6.5 points); always pick and show only the predicted gain.
+- **Why:** the surest fifth of picks is right about 76% of the time against 62% overall, and "toss-up" is itself useful to know (55% right, either group is fine).
+- **Tradeoff:** the cutoffs fit the saved 0.34 model and must be reset for the next one. Nothing displays them yet: the repo has no script that takes one board and gives a pick.
+
 ### Confidence test: the model's surest picks are clearly better (cutoff and display not decided)
 - **Test:** `experiments/confidence_test.py` ranks the 999 clean boards (32 games per group) by the size of the predicted win-rate difference, using the saved GBM (`gbm_20261216_210618`, clean corr +0.338, not the +0.368 F12 model, which was never saved). Nothing was trained.
 - **Result:** share of picks matching the 32-game winner (ties left out), and win-rate gain over the other group, with bootstrap 95% ranges: all boards 62% [59, 65], +3.8 points; surest half 69% [64, 73], +6.2; surest 30% 72% [66, 77], +7.8; surest 20% 77% [70, 84], +9.5; surest 10% 82% [72, 89], +11.2.
