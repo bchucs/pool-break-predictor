@@ -16,6 +16,14 @@ When a decision is reversed, add a new entry that points back to the old one rat
 
 ## 2026-12-28
 
+### Bot: simple banks and combos as an option (boris: "Simple banks and combos")
+- **Decision:** `core/bank_combo.py` adds one-cushion banks and two-ball combos (own ball into own ball), tried only when the bot finds no direct pot and doesn't have ball in hand. Candidates come from geometry, are aimed in pooltool, and get their make chance from replays with the player's error. One is played only if it is worth more than the safety. It is off by default: only a `WidePlanner` uses it, and `core/bot.py` is not changed.
+- **Alternatives:** combos only (simpler, but banks were about half of the useful shots); searching every angle (finds the most, but about 4 s per shot and includes lucky-looking shots).
+- **Why:** in 50 games, 105 safeties with no direct pot were searched at every angle. In 50 of them the best shot was a bank or combo rated above the safety. That is a best case.
+- **First check (80 games per bot, 40 boards):** safeties fell from 291 of 1,248 shots to 239 of 1,191. The bot took 44 banks and combos (30 banks, 14 combos), predicted to go in 49% of the time and going in about 45%. Planning went from 41 to 76 ms per shot. A plain `Planner` plays the same games with the new code loaded (40 games).
+- **Tests to come:** `bot_match.py --indirect` on 1,000 boards (53% win cutoff, as before), and `experiments/bank_label_test.py` (300 clean boards, 32 games per group) to see if labels get clearer.
+- **Tradeoff:** adopting it means redoing every label. Bank results depend on the simulator's cushions, which haven't been checked against a real table. The bot's scoring still ignores what a miss leaves the opponent, so it may bank too often.
+
 ### Vision: real photos from pix2pockets as an extra training set (boris: "Yes")
 - **Decision:** `vision/pix2pockets_data.py` turns the pix2pockets dataset (Schiøtt, Petersen and Papadopoulos, SCIA 2025, CC BY 4.0; `8-Ball-Pool-3.zip`, 247 labelled frames, mostly tournament broadcasts of 7 and 9 ft tables) into our three YOLO sets: pockets (6 keypoints), dots and flattened balls. They label balls and rail sights but not pockets, so the six pocket points come from a camera fitted to their sight labels, then checked by eye on contact sheets. 245 of 247 fitted (median sight miss 0.5 px per 1600 px); the 2 with too few sights are dropped. Output goes to `vision/out/pix2pockets/data` (not committed) with a CREDITS.md.
 - **Alternatives:** mark pockets by hand (slower, and our hand marks on boris's photos were ~5 px off); use only their ball boxes on the unflattened photo (doesn't match how our ball model sees tables).

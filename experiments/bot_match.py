@@ -12,6 +12,7 @@ Usage:
   uv run python experiments/bot_match.py --depth 2 --boards 1000
   uv run python experiments/bot_match.py --safety-cutoff 0.25 --boards 1000
   uv run python experiments/bot_match.py --bih-position --scratch-only --boards 1000
+  uv run python experiments/bot_match.py --indirect --boards 1000    # banks and combos
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from multiprocessing import Pool
 import numpy as np
 import pandas as pd
 
+from core import bank_combo
 from core.bot import SOLIDS, STRIPES, Planner, layout_from_break, play_game
 
 _ARGS = {}
@@ -33,6 +35,8 @@ _ARGS = {}
 
 def _init(new, skill):
     _ARGS.update(new=new, skill=skill)
+    if isinstance(new, bank_combo.WidePlanner):
+        bank_combo.install()  # the current bot's plain Planner still plays as before
 
 
 def play_board(row):
@@ -95,12 +99,13 @@ def main():
     ap.add_argument("--depth", type=int, default=1, choices=(1, 2))
     ap.add_argument("--bih-position", action="store_true")
     ap.add_argument("--safety-cutoff", type=float, default=Planner().safety_cutoff)
+    ap.add_argument("--indirect", action="store_true", help="new bot also tries banks and combos when it has no direct pot")
     ap.add_argument("--skill", default="semipro")
     ap.add_argument("--pick-seed", type=int, default=2026, help="random seed for choosing boards")
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     ap.add_argument("--out", default="", help="parquet of all games (default reports/bot_match_<settings>_<time>.parquet)")
     a = ap.parse_args()
-    new = Planner(depth=a.depth, bih_position=a.bih_position, safety_cutoff=a.safety_cutoff)
+    new = (bank_combo.WidePlanner if a.indirect else Planner)(depth=a.depth, bih_position=a.bih_position, safety_cutoff=a.safety_cutoff)
 
     df = pd.read_parquet(a.breaks)
     df = df[(df["error"].fillna("") == "") & (~df["eight_pocketed"].astype(bool))]
@@ -118,7 +123,7 @@ def main():
             if i % 100 == 0 or i == len(rows):
                 print(f"{i}/{len(rows)} boards, {(time.time() - t0) / 60:.1f} min", flush=True)
     g = pd.DataFrame(recs).sort_values(["seed", "first", "first_group"])
-    out = a.out or f"reports/bot_match_d{a.depth}{'_bih' if a.bih_position else ''}{f'_safe{a.safety_cutoff}' if a.safety_cutoff != Planner().safety_cutoff else ''}{'_scratch' if a.scratch_only else ''}_{time.strftime('%Y%m%d_%H%M%S')}.parquet"
+    out = a.out or f"reports/bot_match_d{a.depth}{'_bih' if a.bih_position else ''}{f'_safe{a.safety_cutoff}' if a.safety_cutoff != Planner().safety_cutoff else ''}{'_indirect' if a.indirect else ''}{'_scratch' if a.scratch_only else ''}_{time.strftime('%Y%m%d_%H%M%S')}.parquet"
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
     g.to_parquet(out, index=False)
     bad = set(g[g.error != ""].seed)  # drop whole boards so the sides stay balanced
