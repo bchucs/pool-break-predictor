@@ -25,11 +25,14 @@ Usage:
   uv run python core/board_features.py --out data/board_features_100k.parquet --workers 10   # once, ~3 min
   uv run python experiments/feature_test.py
   uv run python experiments/feature_test.py --seeds 1 --no-importance                         # quicker
+  uv run python experiments/feature_test.py --save F12                                        # also keep that arm's models
 """
 
 from __future__ import annotations
 
 import argparse
+import os
+import pickle
 import time
 
 import numpy as np
@@ -111,6 +114,8 @@ def main() -> None:
     ap.add_argument("--dev-frac", type=float, default=0.10)
     ap.add_argument("--max-iter", type=int, default=1500)
     ap.add_argument("--no-importance", action="store_true")
+    ap.add_argument("--save", nargs="+", default=[], choices=["base", "F1", "F12", "F12+raw"], metavar="ARM",
+                    help="save these arms' models to models/feature_test_<arm>_<timestamp>.pkl (default: save nothing)")
     args = ap.parse_args()
     t0 = time.time()
 
@@ -162,6 +167,13 @@ def main() -> None:
 
     stamp = time.strftime("%Y%m%d_%H%M%S")
     pd.DataFrame(rows).to_csv(f"reports/feature_test_{stamp}.csv", index=False)
+
+    for name in args.save:  # one file per arm: all its seeds' models; average predict() over them
+        os.makedirs("models", exist_ok=True)
+        path = f"models/feature_test_{name}_{stamp}.pkl"
+        with open(path, "wb") as f:
+            pickle.dump({"models": models[name], "features": arms[name], "params": PARAMS, "arm": name}, f)
+        print(f"saved {name}: {len(models[name])} models -> {path}")
 
     if not args.no_importance:
         feats, ms = arms["F12"], models["F12"]

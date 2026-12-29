@@ -8,7 +8,7 @@ Predicting stripes vs solids from 8-ball break layouts.
 |---|---|
 | `core/` | Shared code everything else imports: `simulate_breaks.py` (break physics), `layout_score.py` (hand-made layout score), `bot.py` + `fastplan.py` (the playout bot) |
 | `labeling/` | Bot playouts that turn boards into labels: `label_breaks.py`, `calibrate_bot.py`, `setup_labeling.sh`. See [labeling/README.md](labeling/README.md) for running on other machines |
-| `experiments/` | Tests and model training: `signal_test.py`, `clean_test_set.py`, `label_budget_test.py`, `train_gbm.py` |
+| `experiments/` | Tests and model training: `signal_test.py`, `clean_test_set.py`, `label_budget_test.py`, `train_gbm.py`. `pick_group.py` gives a pick and confidence level for one board |
 | `viz/` | HTML pages for looking at boards: `render_layouts.py`, `replay_games.py` |
 | `vision/` | Photo → ball positions (its own uv env). See [vision/README.md](vision/README.md) |
 | `docs/` | [DECISIONS.md](docs/DECISIONS.md), the decision log |
