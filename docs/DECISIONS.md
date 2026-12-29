@@ -16,6 +16,13 @@ When a decision is reversed, add a new entry that points back to the old one rat
 
 ## 2026-12-28
 
+### Set network goes to Colab, with file checks in the notebook (boris: "Ok lets try that")
+- **Decision:** train the set network prepared on 2026-12-16 as designed (three variants: full, noglob, raw) and compare it with the GBM. The model, settings and `data/set_data.npz` are unchanged; boris runs the training on Colab.
+- **Notebook change:** `experiments/colab/train_set_net.ipynb` now stops with a clear message if there is no GPU, a file is missing, cut off or damaged, or the board counts are wrong, and if a run fails. The last cell packs all results into `setnet_results.zip`.
+- **How it will be judged:** variants are compared on the 9,616 dev boards, and the clean boards are only used to score the chosen one, with a bootstrap range. Bars: F12 GBM dev 0.158, clean 0.368 (61.4% right, model not saved); saved GBM clean 0.338 (62.0% right).
+- **Alternatives:** choosing by clean score (999 boards, too few: about ±0.06).
+- **Tradeoff:** the board counts are fixed in the notebook, so it needs an edit if the data is regenerated with different boards.
+
 ### First-turn labels on 10,000 boards: weaker than the 300-board test said (boris: "Continue, but use the vm")
 - **Run:** `labeling/label_first_turn.py`, semi-pro, 4 first turns per group, on 10,000 random boards that have win labels (`splits/first_turn_train_seeds.txt`, none from the clean test set). Output in `data/labels_first_turn_semipro`: 80,000 turns, no errors. About 17 minutes on a Spot c2d-highcpu-56; VM, disk and firewall rule deleted after. A 12-board rerun on the Mac gave identical turns.
 - **Corrects the entry below:** the 300 clean boards were a lucky sample. Correlation with win labels from separate games is only +0.053 [+0.035, +0.071] here (4-game labels), and +0.050 [-0.086, +0.180] on the 225 boards that also have 32-game labels, against +0.32 on the 300.
