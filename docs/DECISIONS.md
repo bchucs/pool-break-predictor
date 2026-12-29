@@ -16,6 +16,14 @@ When a decision is reversed, add a new entry that points back to the old one rat
 
 ## 2026-12-28
 
+### First-turn labels on 10,000 boards: weaker than the 300-board test said (boris: "Continue, but use the vm")
+- **Run:** `labeling/label_first_turn.py`, semi-pro, 4 first turns per group, on 10,000 random boards that have win labels (`splits/first_turn_train_seeds.txt`, none from the clean test set). Output in `data/labels_first_turn_semipro`: 80,000 turns, no errors. About 17 minutes on a Spot c2d-highcpu-56; VM, disk and firewall rule deleted after. A 12-board rerun on the Mac gave identical turns.
+- **Corrects the entry below:** the 300 clean boards were a lucky sample. Correlation with win labels from separate games is only +0.053 [+0.035, +0.071] here (4-game labels), and +0.050 [-0.086, +0.180] on the 225 boards that also have 32-game labels, against +0.32 on the 300.
+- **Corrected estimates (`experiments/first_turn_label_check.py`):** a 4-game first-turn label correlates 0.27 [0.18, 0.37] with the true win difference (was 0.62), against 0.20 for a 4-game win label. Without noise it would reach 0.34 [0.22, 0.46] (was 0.79). It is still cheaper per bit of signal, but it mostly answers a different question from who wins.
+- **Balls left:** balls still left after the first turn does better, 0.50 [0.41, 0.60], but most of that is balls already down after the break (0.42 [0.33, 0.52]), which the model already gets as an input. Balls made still adds something on top of it (standardized weights 0.027 [0.020, 0.034] and 0.036 [0.029, 0.043]).
+- **Not decided:** whether to train with these labels. No reason to first-turn label the remaining boards for now.
+- **Tradeoff:** these ranges treat the noise estimates (from the 32-game sets) as exact, so the real uncertainty is somewhat wider.
+
 ### Pick command for one board (boris: "Ok sure")
 - **Decision:** `experiments/pick_group.py` takes a simulated break (`--seed`) or a JSON file of ball positions (`--board`, including what `vision/pipeline.py` prints) and prints the group, the predicted win-rate gain and the level. It uses the saved 0.34 model, no training. It warns if given a model the cutoffs weren't set for.
 - **Checked:** on all 999 clean boards, rebuilding the inputs from ball positions gives the same predictions as the confidence test. Levels: strong pick 209 boards, 76% right; lean 324, 63%; toss-up 466, 55%.
