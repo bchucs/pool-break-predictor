@@ -100,6 +100,12 @@ def features(row: dict) -> pd.DataFrame:
 
 def load_model(path: str) -> dict:
     """A saved set network (.pt from pick_net.py) or GBM (.pkl from train_gbm.py), for pick()."""
+    if not os.path.exists(path):
+        raise FileNotFoundError(
+            f"Model file {path} not found (run from the repo root). Model files are not on GitHub: copy it from the "
+            "Mac it was made on, or, if data/setnet2/runs2 and data/set_data.npz are there, rebuild it with: "
+            f"uv run python experiments/pick_net.py --out models/{CUTOFF_MODEL}\n"
+            f"Models here: {sorted(glob.glob('models/*')) or 'none'}")
     if path.endswith(".pt"):
         from pick_net import NetPicker  # needs torch, which the GBM doesn't
 
@@ -129,11 +135,9 @@ def main() -> None:
     ap.add_argument("--model", default=f"models/{CUTOFF_MODEL}")
     args = ap.parse_args()
 
-    if not os.path.exists(args.model):
-        raise SystemExit(f"{args.model} not found. Saved models: {sorted(glob.glob('models/*'))}")
     try:
         saved = load_model(args.model)
-    except ValueError as e:
+    except (FileNotFoundError, ValueError) as e:
         raise SystemExit(str(e)) from None
     if os.path.basename(args.model) != CUTOFF_MODEL:
         print(f"warning: the levels were set for {CUTOFF_MODEL}, so they may be off for this model")
