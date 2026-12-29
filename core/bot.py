@@ -677,18 +677,20 @@ def execute(plan, balls, skill, rng):
 
 # -------------------------------------------------------------- game ----
 def play_game(balls, cue, group_a, skill="semipro", seed=0, max_shots=120, log=False,
-              planners=None, head_string=False):
+              planners=None, head_string=False, max_turns=None):
     """Player A (at the table, cue=None means ball in hand) has group_a.
     planners: {"A": Planner, "B": Planner}, default the standard bot for both.
     head_string: a break scratch (cue=None at the start) gives ball in hand behind
     the head string only, as in APA 8-ball. Off by default, like the existing labels.
+    max_turns: stop after this many turns at the table (1 = A's first turn only), with
+    winner None if the game isn't over. The turns played are the same as in the full game.
     Returns (winner 'A'/'B'/None, shots, history)."""
     rng = np.random.default_rng(seed)
     sigma = math.radians(SKILLS[skill]["phi_deg"])
     groups = {"A": group_a, "B": STRIPES if group_a is SOLIDS else SOLIDS}
     balls = {k: np.asarray(v, float) for k, v in balls.items()}
     planners = planners or {"A": Planner(), "B": Planner()}
-    player, hist = "A", []
+    player, hist, turns = "A", [], 0
     for n in range(max_shots):
         group = groups[player]
         kitchen = head_string and n == 0 and cue is None
@@ -718,6 +720,9 @@ def play_game(balls, cue, group_a, skill="semipro", seed=0, max_shots=120, log=F
             cue, player = out.cue, other
         else:  # foul: ball in hand
             cue, player = None, other
+        turns += player == other
+        if turns == max_turns:
+            return None, n + 1, hist
     return None, max_shots, hist
 
 
