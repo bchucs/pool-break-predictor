@@ -4,7 +4,13 @@ The variant is chosen on the dev boards (4-game labels). Only then is it scored 
 (32-game labels), against the saved GBM on the same boards. Brackets are bootstrap 95% ranges over boards.
 They cover the luck of which boards were drawn, not the luck of one training run.
 
-Usage: uv run python experiments/set_net_compare.py --runs data/setnet/runs
+--average scores the mean prediction of all the runs instead of choosing one (for repeat runs of one variant).
+--f12 adds the averaged feature-test GBM (feature_test.py --save F12), on the dev boards too, since it never
+trained on them.
+
+Usage:
+  uv run python experiments/set_net_compare.py --runs data/setnet/runs
+  uv run python experiments/set_net_compare.py --runs data/setnet/runs2 --average --f12 models/feature_test_F12_<stamp>.pkl
 """
 
 from __future__ import annotations
@@ -15,7 +21,9 @@ import os
 import pickle
 
 import numpy as np
+import pandas as pd
 
+from feature_test import predict
 from signal_test import CLEAN_SEEDS, load, load_clean
 from train_gbm import predict_avg
 
@@ -50,6 +58,9 @@ def main() -> None:
     ap.add_argument("--runs", default="data/setnet/runs")
     ap.add_argument("--data", default="data/set_data.npz")
     ap.add_argument("--gbm", default=sorted(glob.glob("models/gbm_*.pkl"))[-1])
+    ap.add_argument("--average", action="store_true", help="average the runs instead of choosing one on dev")
+    ap.add_argument("--f12", default="", help="saved feature-test models to compare with")
+    ap.add_argument("--features", default="data/board_features_100k.parquet")
     ap.add_argument("--boot", type=int, default=4000)
     args = ap.parse_args()
 
@@ -68,25 +79,50 @@ def main() -> None:
     print(f"dev, {len(y['dev'])} boards")
     for n in names:
         show(n, [pred[n, "dev"]], y["dev"], args.boot)
-    best = max(names, key=lambda n: corr(pred[n, "dev"], y["dev"]))
+    if args.average:
+        best = f"mean of {len(names)} runs"
+        for s in y:
+            pred[best, s] = np.mean([pred[n, s] for n in names], axis=0)
+        show(best, [pred[best, "dev"]], y["dev"], args.boot)
+    else:
+        best = max(names, key=lambda n: corr(pred[n, "dev"], y["dev"]))
     for n in names:
-        if n != best:
+        if n != best and not args.average:
             show(f"{best} - {n}", [pred[best, "dev"], pred[n, "dev"]], y["dev"], args.boot)
 
     with open(args.gbm, "rb") as f:
         saved = pickle.load(f)
-    df = load(0)
+    full = load(0)
+    f12 = {}
+    if args.f12:
+        with open(args.f12, "rb") as f:
+            m = pickle.load(f)
+        bf = pd.read_parquet(args.features)
+        d = full.merge(bf.drop(columns=[c for c in bf.columns if c != "seed" and c in full.columns]), on="seed")
+        d = d.set_index("seed", drop=False)
+        for n, s in (("dev", 1), ("clean", 2)):
+            x = d.loc[seed[split == s]].reset_index(drop=True)
+            f12[n] = np.mean([predict(k, x, m["features"]) for k in m["models"]], axis=0)
+        show("F12 GBM", [f12["dev"]], y["dev"], args.boot)
+        show(f"{best} - F12 GBM", [pred[best, "dev"], f12["dev"]], y["dev"], args.boot)
+    df = full
     df = df[df["seed"].isin(np.loadtxt(CLEAN_SEEDS, dtype=np.int64, ndmin=1))].drop(columns=["label"])
     df = df.merge(load_clean("data/labels_semipro_clean32")[["seed", "label"]], on="seed").set_index("seed", drop=False)
     df = df.loc[seed[split == 2]].reset_index(drop=True)
     assert np.allclose(df["label"], y["clean"], atol=1e-6)
     g = predict_avg(saved["model"], df, saved["features"])
     p, yc = pred[best, "clean"], y["clean"]
-    print(f"\nclean, {len(yc)} boards; chosen on dev: {best}")
+    print(f"\nclean, {len(yc)} boards; {'averaged' if args.average else 'chosen on dev'}: {best}")
+    if args.average:
+        for n in names:
+            print(f"  {n:<22} corr {corr(pred[n, 'clean'], yc):+.3f}   right {100 * acc(pred[n, 'clean'], yc):.1f}%")
     show(best, [p], yc, args.boot)
     show("saved GBM", [g], yc, args.boot)
     show(f"{best} - saved GBM", [p, g], yc, args.boot)
-    print(f"  same pick on {100 * (np.sign(p) == np.sign(g)).mean():.0f}% of boards, correlation of the two {corr(p, g):.2f}")
+    if f12:
+        show("F12 GBM", [f12["clean"]], yc, args.boot)
+        show(f"{best} - F12 GBM", [p, f12["clean"]], yc, args.boot)
+    print(f"  same pick as the saved GBM on {100 * (np.sign(p) == np.sign(g)).mean():.0f}% of boards, correlation of the two {corr(p, g):.2f}")
 
 
 if __name__ == "__main__":

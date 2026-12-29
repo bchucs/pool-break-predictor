@@ -16,6 +16,24 @@ When a decision is reversed, add a new entry that points back to the old one rat
 
 ## 2026-12-28
 
+### Set network averaged over five runs: best correlation so far (boris: "yes" to the second run; adoption not decided)
+- **Run:** the full variant five times (seeds 1-5, 12 epochs instead of 40, other settings unchanged), plus `feature_test.py --save F12`, on a Spot c2d-highcpu-56 in about 25 minutes. The F12 retrain gave its old scores (0.368, 61.4%) and is now kept in `models/`. Network outputs are in `data/setnet2` (not committed). Scored with `experiments/set_net_compare.py --average --f12`; brackets are bootstrap 95% over boards.
+- **Dev boards (9,616):** average of five 0.171 [0.151, 0.189], F12 0.158 [0.139, 0.177], paired difference +0.012 [+0.005, +0.019]. Share right: -0.3 points [-1.1, +0.5].
+- **Clean boards (999):** average of five 0.394 [0.339, 0.448], 63.1% right [59.9, 66.3]. Against F12: corr +0.027 [+0.004, +0.048], right +1.8 points [-0.7, +4.2]. Against the saved GBM (0.338, 62.0%): corr +0.056 [+0.026, +0.085], right +1.1 points [-1.6, +3.7].
+- **Surest half of its picks (clean):** 73% right, against 71% for F12 and 69% for the saved GBM; difference from the saved GBM +0.4 to +7.0 points. Surest fifth: 82%, 82% and 78%, differences not established.
+- **Run-to-run luck is small:** the five runs score 0.167 to 0.172 on dev and 0.384 to 0.397 on clean, so averaging adds little over one run. They were best at epochs 1 to 4.
+- **Reading:** a real but small gain in how well the size of the difference is predicted; no shown gain in how often the pick is right over all boards.
+- **Alternatives:** adopt F12, which needs no torch; stay with the saved GBM.
+- **Tradeoff:** the network needs torch in the main environment (now only in `vision/`), and the confidence cutoffs and `pick_group.py` would have to be redone for it. The clean boards have now scored many models, so small differences on them deserve some caution.
+
+### Open table after a first shot that makes nothing (boris: "Table should stay open", "Sounds good")
+- **Decision:** `play_game(pick_group=...)` in `core/bot.py` keeps the table open until a solid or stripe is legally made. While it is open, the next player asks the trained model which group is better on the balls as they lie, then shoots for that group or plays safe. Off by default, so existing labels stay reproducible. The model part is `model_picker` in `experiments/open_table.py`.
+- **Open-table details:** hitting either group first is legal, the 8 first is a foul. Making only the other group's ball gives the shooter that group. Making one of each keeps the table open and the same player shoots (APA). A safety tries to hide both groups from the opponent.
+- **Why:** it is the real rule and not an edge case. The first shot makes nothing in 30% of first turns as an assigned group (10,000 boards), and in 20% [17, 23] when the shooter takes the group with the better shot (300 boards).
+- **Alternatives:** pick by the best shot available (boris: the player should still go for the better group, even on the second shot); pick by the hand-made score (weaker than the model at predicting who wins).
+- **Checked:** with the setting off, 240 of 240 games on 60 boards replay exactly as before. On against off, 300 boards, one game per group with the same seeds: the next player had to pick in 29% of games, the first player ended up with the other group in 16%, the winner changed in 13%, and the first player's win rate moved -0.3 points [-3.3, +2.5].
+- **Tradeoff:** games with the setting on depend on the model file (`gbm_20261216_210618.pkl`, right on about 62% of boards), so record it with any labels made that way. In 16% of games the player tested as solids ends up with stripes or the reverse, so win labels would mean "which group to shoot at first" and the gap between groups may shrink. No boards were relabeled. A pick takes about 0.1 to 0.2 s.
+
 ### Set network result: beats the saved GBM on correlation, not on share of right picks (which model to adopt not decided)
 - **Run:** boris asked for a VM instead of Colab ("Can you just do this in a vm"). The three variants trained on CPU on a Spot c2d-highcpu-56 (GPU quota is 0) in about an hour, 40 epochs, one seed each, settings unchanged. Outputs in `data/setnet` (not committed). Scored with `experiments/set_net_compare.py`; brackets are bootstrap 95% over boards.
 - **Variants on the 9,616 dev boards (corr):** full (ball tokens + board features) 0.170 [0.150, 0.189], noglob (ball tokens with per-ball shot features) 0.153 [0.133, 0.172], raw (x, y and type only) 0.134 [0.114, 0.153]. Full minus noglob +0.017 [+0.008, +0.027], full minus raw +0.037 [+0.021, +0.052], so full was chosen.
