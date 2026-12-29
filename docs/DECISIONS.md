@@ -21,7 +21,7 @@ When a decision is reversed, add a new entry that points back to the old one rat
 - **Corrects the entry below:** the 300 clean boards were a lucky sample. Correlation with win labels from separate games is only +0.053 [+0.035, +0.071] here (4-game labels), and +0.050 [-0.086, +0.180] on the 225 boards that also have 32-game labels, against +0.32 on the 300.
 - **Corrected estimates (`experiments/first_turn_label_check.py`):** a 4-game first-turn label correlates 0.27 [0.18, 0.37] with the true win difference (was 0.62), against 0.20 for a 4-game win label. Without noise it would reach 0.34 [0.22, 0.46] (was 0.79). It is still cheaper per bit of signal, but it mostly answers a different question from who wins.
 - **Balls left:** balls still left after the first turn does better, 0.50 [0.41, 0.60], but most of that is balls already down after the break (0.42 [0.33, 0.52]), which the model already gets as an input. Balls made still adds something on top of it (standardized weights 0.027 [0.020, 0.034] and 0.036 [0.029, 0.043]).
-- **Not decided:** whether to train with these labels. No reason to first-turn label the remaining boards for now.
+- **Decision (boris: "drop the idea"):** don't train with these labels and don't label more boards by first turn. The alternative was adding them as an extra training signal next to the win labels, with a small gain expected at best. The labels and scripts stay in place unused.
 - **Tradeoff:** these ranges treat the noise estimates (from the 32-game sets) as exact, so the real uncertainty is somewhat wider.
 
 ### Pick command for one board (boris: "Ok sure")
