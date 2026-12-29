@@ -16,6 +16,14 @@ When a decision is reversed, add a new entry that points back to the old one rat
 
 ## 2026-12-28
 
+### Confidence test: the model's surest picks are clearly better (cutoff and display not decided)
+- **Test:** `experiments/confidence_test.py` ranks the 999 clean boards (32 games per group) by the size of the predicted win-rate difference, using the saved GBM (`gbm_20261216_210618`, clean corr +0.338, not the +0.368 F12 model, which was never saved). Nothing was trained.
+- **Result:** share of picks matching the 32-game winner (ties left out), and win-rate gain over the other group, with bootstrap 95% ranges: all boards 62% [59, 65], +3.8 points; surest half 69% [64, 73], +6.2; surest 30% 72% [66, 77], +7.8; surest 20% 77% [70, 84], +9.5; surest 10% 82% [72, 89], +11.2.
+- **Sizes are close to right:** in the top fifth the model predicts +9.7 points and the games show +9.5. Label-on-prediction slope over all boards is 0.87, so it overstates slightly.
+- **Proposed, waiting for boris:** three levels by predicted difference. Strong pick at 6.5+ points (21% of boards, 76% right, +9.1), lean at 3 to 6.5 (32%, 63%, +3.8), toss-up under 3 (47%, 55%, +1.4).
+- **Alternatives:** no pick below a single cutoff; always pick and only show the predicted difference.
+- **Tradeoff:** a higher cutoff is right more often but stays silent on more boards. Cutoffs were chosen on the same 999 boards that score them, and they need resetting if the model or labels change. The gains are for the semi-pro bot, not real players.
+
 ### Pro-level playouts instead of semi-pro: no clear gain, so labels stay semi-pro for now (boris: "start 4 different threads", then "Yes" to a cloud VM)
 - **Test:** `experiments/pro_label_test.py`, 300 of the clean test boards (`splits/first_turn_seeds.txt`), 32 full pro games per group, against the 32 semi-pro games per group those boards already had. The pro games use different random seeds, so the two labels share no luck. Label = win rate as solids minus as stripes. Ranges are bootstrap 95% over boards.
 - **Result:** real variance between boards (coin-flip noise taken out) is **0.0066 [0.0030, 0.0105] at pro vs 0.0052 [0.0020, 0.0085] at semi-pro**, difference +0.0013 [-0.0032, +0.0061]. Noise per game is the same (0.495 vs 0.497). Best correlation any model could reach against 4-game labels: 0.22 [0.15, 0.28] vs 0.20 [0.13, 0.25]. The hand-made score's slope against the label is no steeper at pro (difference -0.03 [-0.17, +0.12]).
