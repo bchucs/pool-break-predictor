@@ -3,7 +3,8 @@
 The label for a break is the bot's win rate when the player at the table takes
 solids versus stripes. Groups are fixed from the first shot (player A has the
 group being tested, B has the other), both players have the same skill, and
-the game follows APA 8-ball after the break:
+the game follows APA 8-ball after the break (play_game(pick_group=...) keeps the
+table open until a ball is made instead):
 
   - fouls (scratch, no ball hit, wrong ball first, no rail after contact,
     ball off the table) give the opponent ball in hand anywhere
@@ -676,14 +677,25 @@ def execute(plan, balls, skill, rng):
 
 
 # -------------------------------------------------------------- game ----
+def _groups_for(player, group):
+    other = STRIPES if group == SOLIDS else SOLIDS
+    return {"A": group, "B": other} if player == "A" else {"A": other, "B": group}
+
+
 def play_game(balls, cue, group_a, skill="semipro", seed=0, max_shots=120, log=False,
-              planners=None, head_string=False, max_turns=None):
+              planners=None, head_string=False, max_turns=None, pick_group=None):
     """Player A (at the table, cue=None means ball in hand) has group_a.
     planners: {"A": Planner, "B": Planner}, default the standard bot for both.
     head_string: a break scratch (cue=None at the start) gives ball in hand behind
     the head string only, as in APA 8-ball. Off by default, like the existing labels.
     max_turns: stop after this many turns at the table (1 = A's first turn only), with
     winner None if the game isn't over. The turns played are the same as in the full game.
+    pick_group: None (default, like the existing labels) fixes the groups from the first shot.
+    A function (balls, cue) -> SOLIDS or STRIPES leaves the table open until a solid or stripe
+    is legally made: A starts on group_a, and each player who comes to a still open table shoots
+    for the group the function returns. While the table is open, hitting either group first is
+    legal, a made ball of only the other group gives the shooter that group, and making one of
+    each keeps the table open with the same player shooting (APA).
     Returns (winner 'A'/'B'/None, shots, history)."""
     rng = np.random.default_rng(seed)
     sigma = math.radians(SKILLS[skill]["phi_deg"])
@@ -691,23 +703,35 @@ def play_game(balls, cue, group_a, skill="semipro", seed=0, max_shots=120, log=F
     balls = {k: np.asarray(v, float) for k, v in balls.items()}
     planners = planners or {"A": Planner(), "B": Planner()}
     player, hist, turns = "A", [], 0
+    table_open = pick_group is not None
     for n in range(max_shots):
+        was_open = table_open
+        if was_open and n > 0:  # nobody has a group yet: whoever is at the table picks
+            groups = _groups_for(player, pick_group(balls, cue))
         group = groups[player]
         kitchen = head_string and n == 0 and cue is None
         t0 = time.perf_counter()
-        plan = choose(balls, cue, group, groups["B" if player == "A" else "A"], sigma,
-                      planners[player], kitchen)
+        # on an open table a safety has to hide both groups from the opponent
+        opp_group = SOLIDS + STRIPES if was_open else groups["B" if player == "A" else "A"]
+        plan = choose(balls, cue, group, opp_group, sigma, planners[player], kitchen)
         secs = time.perf_counter() - t0
         out = execute(plan, balls, skill, rng)
-        res = judge(out, group, balls, plan.pocket)
+        res = judge(out, SOLIDS + STRIPES if was_open else group, balls, plan.pocket)
         if (kitchen and res in ("continue", "turnover") and balls[out.first_hit][1] < HEAD_STRING
                 and balls[plan.target][1] >= HEAD_STRING):
             res = "foul"  # hit a ball behind the head string first
+        if was_open and res == "continue":
+            made = [any(b in g for b in out.pocketed) for g in (SOLIDS, STRIPES)]
+            if not all(made):  # one of each leaves the table open (APA)
+                table_open = False
+                groups = _groups_for(player, SOLIDS if made[0] else STRIPES)
         if log:
             hist.append({"player": player, "target": plan.target, "pocket": plan.pocket, "p": plan.p,
                          "made": out.pocketed.get(plan.target) == plan.pocket and plan.pocket != "",
                          "bih": cue is None, "safety": bool(plan.notes.get("safety")), "pot_value": plan.notes.get("pot_value"), "res": res, "pocketed": sorted(out.pocketed),
                          "secs": secs})
+            if pick_group is not None:
+                hist[-1].update(open=was_open, group="solids" if groups[player] == SOLIDS else "stripes")
         other = "B" if player == "A" else "A"
         if res == "win":
             return player, n + 1, hist

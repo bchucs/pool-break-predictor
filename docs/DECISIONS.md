@@ -16,6 +16,14 @@ When a decision is reversed, add a new entry that points back to the old one rat
 
 ## 2026-12-28
 
+### Open table after a first shot that makes nothing (boris: "Table should stay open", "Sounds good")
+- **Decision:** `play_game(pick_group=...)` in `core/bot.py` keeps the table open until a solid or stripe is legally made. While it is open, the next player asks the trained model which group is better on the balls as they lie, then shoots for that group or plays safe. Off by default, so existing labels stay reproducible. The model part is `model_picker` in `experiments/open_table.py`.
+- **Open-table details:** hitting either group first is legal, the 8 first is a foul. Making only the other group's ball gives the shooter that group. Making one of each keeps the table open and the same player shoots (APA). A safety tries to hide both groups from the opponent.
+- **Why:** it is the real rule and not an edge case. The first shot makes nothing in 30% of first turns as an assigned group (10,000 boards), and in 20% [17, 23] when the shooter takes the group with the better shot (300 boards).
+- **Alternatives:** pick by the best shot available (boris: the player should still go for the better group, even on the second shot); pick by the hand-made score (weaker than the model at predicting who wins).
+- **Checked:** with the setting off, 240 of 240 games on 60 boards replay exactly as before. On against off, 300 boards, one game per group with the same seeds: the next player had to pick in 29% of games, the first player ended up with the other group in 16%, the winner changed in 13%, and the first player's win rate moved -0.3 points [-3.3, +2.5].
+- **Tradeoff:** games with the setting on depend on the model file (`gbm_20261216_210618.pkl`, right on about 62% of boards), so record it with any labels made that way. In 16% of games the player tested as solids ends up with stripes or the reverse, so win labels would mean "which group to shoot at first" and the gap between groups may shrink. No boards were relabeled. A pick takes about 0.1 to 0.2 s.
+
 ### First-turn labels on 10,000 boards: weaker than the 300-board test said (boris: "Continue, but use the vm")
 - **Run:** `labeling/label_first_turn.py`, semi-pro, 4 first turns per group, on 10,000 random boards that have win labels (`splits/first_turn_train_seeds.txt`, none from the clean test set). Output in `data/labels_first_turn_semipro`: 80,000 turns, no errors. About 17 minutes on a Spot c2d-highcpu-56; VM, disk and firewall rule deleted after. A 12-board rerun on the Mac gave identical turns.
 - **Corrects the entry below:** the 300 clean boards were a lucky sample. Correlation with win labels from separate games is only +0.053 [+0.035, +0.071] here (4-game labels), and +0.050 [-0.086, +0.180] on the 225 boards that also have 32-game labels, against +0.32 on the 300.
