@@ -16,6 +16,16 @@ When a decision is reversed, add a new entry that points back to the old one rat
 
 ## 2026-12-28
 
+### First-turn label test: agrees with who wins, much less noisy per game (result; relabeling not decided)
+- **Test:** `experiments/first_turn_test.py`, semi-pro, 300 random clean boards (`splits/first_turn_seeds.txt`), 8 games per group. Label = balls the player makes in the first turn as solids minus as stripes. Yardstick = the 32-game win difference; game seeds don't overlap with it. Brackets are bootstrap 95%.
+- **Result:** correlation with the 32-game win difference +0.345 [+0.250, +0.441]; same better group on 60% [54, 67] of boards. By number of first turns per group: 0.21 (1), 0.26 (2), 0.31 (4), 0.35 (8). Estimated correlation of a 4-game label with the true win difference: 0.62 [0.45, 0.89] for first turns, 0.20 [0.13, 0.25] for full games.
+- **Cost:** a first turn takes 0.15 s against 0.66 s for a full game (4.4x cheaper, not the 6x guessed).
+- **Limit of the label:** estimated correlation between the noise-free first-turn label and the true win difference is 0.79 [0.59, 1.14], so it is not the same question as who wins. Predicting it perfectly would score about 0.40 on these boards, close to the current GBM's 0.38, so replacing the win label may gain little by itself.
+- **It adds to the GBM:** the two correlate only +0.23, and both count when predicting wins together (standardized weights: GBM +0.046 [+0.030, +0.061], first turn +0.039 [+0.025, +0.053]).
+- **Opponent's next turn:** subtracting the balls the opponent makes in the turn after did not help (+0.311 [+0.214, +0.410]) and doubles the cost, so it is no fix for the missing value of opponent problem balls.
+- **Balls already down:** counting balls still left after the first turn instead of balls made gave +0.386 [+0.291, +0.470]. Found after looking at the data, so it needs a check on other boards.
+- **Tradeoff:** one skill level, 300 boards, and boards from the clean test set were used to judge the label. About 12% of these boards start with a break scratch, played under the old ball-in-hand-anywhere rule.
+
 ### Vision: real photos from pix2pockets as an extra training set (boris: "Yes")
 - **Decision:** `vision/pix2pockets_data.py` turns the pix2pockets dataset (Schiøtt, Petersen and Papadopoulos, SCIA 2025, CC BY 4.0; `8-Ball-Pool-3.zip`, 247 labelled frames, mostly tournament broadcasts of 7 and 9 ft tables) into our three YOLO sets: pockets (6 keypoints), dots and flattened balls. They label balls and rail sights but not pockets, so the six pocket points come from a camera fitted to their sight labels, then checked by eye on contact sheets. 245 of 247 fitted (median sight miss 0.5 px per 1600 px); the 2 with too few sights are dropped. Output goes to `vision/out/pix2pockets/data` (not committed) with a CREDITS.md.
 - **Alternatives:** mark pockets by hand (slower, and our hand marks on boris's photos were ~5 px off); use only their ball boxes on the unflattened photo (doesn't match how our ball model sees tables).
