@@ -16,6 +16,14 @@ When a decision is reversed, add a new entry that points back to the old one rat
 
 ## 2026-12-28
 
+### Set network result: beats the saved GBM on correlation, not on share of right picks (which model to adopt not decided)
+- **Run:** boris asked for a VM instead of Colab ("Can you just do this in a vm"). The three variants trained on CPU on a Spot c2d-highcpu-56 (GPU quota is 0) in about an hour, 40 epochs, one seed each, settings unchanged. Outputs in `data/setnet` (not committed). Scored with `experiments/set_net_compare.py`; brackets are bootstrap 95% over boards.
+- **Variants on the 9,616 dev boards (corr):** full (ball tokens + board features) 0.170 [0.150, 0.189], noglob (ball tokens with per-ball shot features) 0.153 [0.133, 0.172], raw (x, y and type only) 0.134 [0.114, 0.153]. Full minus noglob +0.017 [+0.008, +0.027], full minus raw +0.037 [+0.021, +0.052], so full was chosen.
+- **Full on the 999 clean boards:** corr 0.383 [0.328, 0.434], 62.1% right [59.0, 65.3]. Saved GBM on the same boards: 0.338 [0.280, 0.393], 62.0%. Paired difference: corr +0.044 [+0.015, +0.074], right +0.1 points [-2.4, +2.6]. The two agree on 85% of picks.
+- **Against the F12 GBM (dev 0.158, clean 0.368, 61.4%):** slightly higher on both sets, but that model's predictions were never saved, so there is no paired range and the gap is not established.
+- **What it suggests:** hand-made features still help, since raw positions alone score lowest. Full was best at epoch 5 of 40 on the validation boards and got no better after.
+- **Tradeoff:** one training run per variant, so the ranges leave out run-to-run luck. All three clean scores were printed at the end of training, but the choice used dev only. The three confidence levels were set for the saved GBM and would need resetting.
+
 ### Set network goes to Colab, with file checks in the notebook (boris: "Ok lets try that")
 - **Decision:** train the set network prepared on 2026-12-16 as designed (three variants: full, noglob, raw) and compare it with the GBM. The model, settings and `data/set_data.npz` are unchanged; boris runs the training on Colab.
 - **Notebook change:** `experiments/colab/train_set_net.ipynb` now stops with a clear message if there is no GPU, a file is missing, cut off or damaged, or the board counts are wrong, and if a run fails. The last cell packs all results into `setnet_results.zip`.
