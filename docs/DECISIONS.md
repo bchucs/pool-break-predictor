@@ -16,6 +16,12 @@ When a decision is reversed, add a new entry that points back to the old one rat
 
 ## 2026-12-28
 
+### Banks and combos paused (boris: "Yes put banks and combos to the side for now")
+- **Decision:** the bank and combo option (entry below) is set aside. The 1,000-board match and the label clarity check were cancelled before they started. The code stays, off by default.
+- **Why:** labels are moving to the first turn, where banks matter little: the bot tries them only with no direct pot, and it usually has one right after the break. Adopting them would also mean redoing the labels.
+- **Alternatives:** run the two tests anyway.
+- **Tradeoff:** we don't know whether they win more or make labels clearer. Worth revisiting if full games are relabeled.
+
 ### Bot: simple banks and combos as an option (boris: "Simple banks and combos")
 - **Decision:** `core/bank_combo.py` adds one-cushion banks and two-ball combos (own ball into own ball), tried only when the bot finds no direct pot and doesn't have ball in hand. Candidates come from geometry, are aimed in pooltool, and get their make chance from replays with the player's error. One is played only if it is worth more than the safety. It is off by default: only a `WidePlanner` uses it, and `core/bot.py` is not changed.
 - **Alternatives:** combos only (simpler, but banks were about half of the useful shots); searching every angle (finds the most, but about 4 s per shot and includes lucky-looking shots).
