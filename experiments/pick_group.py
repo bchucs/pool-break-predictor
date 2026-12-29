@@ -4,8 +4,9 @@
   lean          3 to 6.5 points
   toss-up       under 3 points: either group is fine
 
-How often each level is right on the clean test boards: docs/DECISIONS.md, "Confidence test".
-The cutoffs belong to CUTOFF_MODEL. Reset them with confidence_test.py for a new model.
+The model is the averaged set network (pick_net.py). How often each level is right on the clean
+test boards: docs/DECISIONS.md, "Pick command uses the averaged set network". The cutoffs belong
+to CUTOFF_MODEL and need checking for a new model. --model still takes the older GBM file.
 
 The board is a simulated break (--seed) or a JSON file (--board): either what
 vision/pipeline.py prints, or just the positions in meters, x along the short side
@@ -33,7 +34,7 @@ from core.layout_score import L, W, score_row
 from signal_test import BALLS, SCORE_COLS
 from train_gbm import predict_avg
 
-CUTOFF_MODEL = "gbm_20261216_210618.pkl"
+CUTOFF_MODEL = "setnet_avg5_20261229.pt"
 STRONG, LEAN = 0.065, 0.03
 JAWS = 0.03  # m a ball hanging in a pocket may sit past the cushion line
 
@@ -97,9 +98,26 @@ def features(row: dict) -> pd.DataFrame:
     return pd.DataFrame([r])
 
 
+def load_model(path: str) -> dict:
+    """A saved set network (.pt from pick_net.py) or GBM (.pkl from train_gbm.py), for pick()."""
+    if path.endswith(".pt"):
+        from pick_net import NetPicker  # needs torch, which the GBM doesn't
+
+        return {"net": NetPicker(path)}
+    with open(path, "rb") as f:
+        saved = pickle.load(f)
+    if "model" not in saved:
+        raise ValueError(f"{path} holds several averaged GBMs (feature_test.py --save), not supported")
+    return saved
+
+
 def pick(saved: dict, row: dict) -> tuple[str, float, str]:
     """(group, predicted win-rate gain over the other group, level)."""
-    p = float(predict_avg(saved["model"], features(row), saved["features"])[0])
+    f = features(row)
+    if "net" in saved:
+        p = saved["net"].predict(f.iloc[0].to_dict())
+    else:
+        p = float(predict_avg(saved["model"], f, saved["features"])[0])
     return ("solids" if p > 0 else "stripes"), abs(p), level(abs(p))
 
 
@@ -112,11 +130,11 @@ def main() -> None:
     args = ap.parse_args()
 
     if not os.path.exists(args.model):
-        raise SystemExit(f"{args.model} not found. Saved models: {sorted(glob.glob('models/*.pkl'))}")
-    with open(args.model, "rb") as f:
-        saved = pickle.load(f)
-    if "model" not in saved:
-        raise SystemExit("this file holds several averaged models (feature_test.py --save), not supported yet")
+        raise SystemExit(f"{args.model} not found. Saved models: {sorted(glob.glob('models/*'))}")
+    try:
+        saved = load_model(args.model)
+    except ValueError as e:
+        raise SystemExit(str(e)) from None
     if os.path.basename(args.model) != CUTOFF_MODEL:
         print(f"warning: the levels were set for {CUTOFF_MODEL}, so they may be off for this model")
 

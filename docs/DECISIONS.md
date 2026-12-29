@@ -14,6 +14,17 @@ When a decision is reversed, add a new entry that points back to the old one rat
 
 ---
 
+## 2026-12-29
+
+### Pick command uses the averaged set network (boris: "Yes for both", to the switch and to the open-table merge)
+- **Decision:** `experiments/pick_group.py` now uses `models/setnet_avg5_20261229.pt`, the five set network runs averaged, packed by `experiments/pick_net.py`. PyTorch joins the main environment. `--model` still takes the old GBM file.
+- **Cutoffs:** checked again and unchanged at 6.5 and 3 points. The network's predicted sizes are close to right (label-on-prediction slope 1.07 on the 9,616 dev boards, 0.98 on clean), and the same cutoffs give the same shares as before. Dev shares: strong 21%, lean 33%, toss-up 46%.
+- **Levels on the 999 clean boards:** strong pick 217 boards, 81% right [75, 86], +10.0 points; lean 330, 65% [60, 70], +4.6; toss-up 452, 53% [48, 58], +1.0. The old model had 209, 324 and 466 boards with 76%, 63% and 55% right.
+- **Checked:** rebuilt from ball positions alone, all 999 clean boards give the training run's predictions to within 0.000003, with the same picks.
+- **Open-table rule:** `open_table.py` uses the pick command's model by default, so it now uses the network too. One pick took 76 ms there against 131 ms with the GBM (24 boards). The rule stays off by default and no labels were made with it.
+- **Alternatives:** the F12 GBM (no PyTorch, smaller step up); keeping the saved GBM.
+- **Tradeoff:** a large install, and the model file lives only in `models/` on the Mac, like the others. Machines set up without uv need torch installed to use the open-table rule. Still not tested on a real photo end to end.
+
 ## 2026-12-28
 
 ### Set network averaged over five runs: best correlation so far (boris: "yes" to the second run; adoption not decided)
@@ -25,6 +36,14 @@ When a decision is reversed, add a new entry that points back to the old one rat
 - **Reading:** a real but small gain in how well the size of the difference is predicted; no shown gain in how often the pick is right over all boards.
 - **Alternatives:** adopt F12, which needs no torch; stay with the saved GBM.
 - **Tradeoff:** the network needs torch in the main environment (now only in `vision/`), and the confidence cutoffs and `pick_group.py` would have to be redone for it. The clean boards have now scored many models, so small differences on them deserve some caution.
+
+### Open table after a first shot that makes nothing (boris: "Table should stay open", "Sounds good")
+- **Decision:** `play_game(pick_group=...)` in `core/bot.py` keeps the table open until a solid or stripe is legally made. While it is open, the next player asks the trained model which group is better on the balls as they lie, then shoots for that group or plays safe. Off by default, so existing labels stay reproducible. The model part is `model_picker` in `experiments/open_table.py`.
+- **Open-table details:** hitting either group first is legal, the 8 first is a foul. Making only the other group's ball gives the shooter that group. Making one of each keeps the table open and the same player shoots (APA). A safety tries to hide both groups from the opponent.
+- **Why:** it is the real rule and not an edge case. The first shot makes nothing in 30% of first turns as an assigned group (10,000 boards), and in 20% [17, 23] when the shooter takes the group with the better shot (300 boards).
+- **Alternatives:** pick by the best shot available (boris: the player should still go for the better group, even on the second shot); pick by the hand-made score (weaker than the model at predicting who wins).
+- **Checked:** with the setting off, 240 of 240 games on 60 boards replay exactly as before. On against off, 300 boards, one game per group with the same seeds: the next player had to pick in 29% of games, the first player ended up with the other group in 16%, the winner changed in 13%, and the first player's win rate moved -0.3 points [-3.3, +2.5].
+- **Tradeoff:** games with the setting on depend on the model file (`gbm_20261216_210618.pkl`, right on about 62% of boards), so record it with any labels made that way. In 16% of games the player tested as solids ends up with stripes or the reverse, so win labels would mean "which group to shoot at first" and the gap between groups may shrink. No boards were relabeled. A pick takes about 0.1 to 0.2 s.
 
 ### Set network result: beats the saved GBM on correlation, not on share of right picks (which model to adopt not decided)
 - **Run:** boris asked for a VM instead of Colab ("Can you just do this in a vm"). The three variants trained on CPU on a Spot c2d-highcpu-56 (GPU quota is 0) in about an hour, 40 epochs, one seed each, settings unchanged. Outputs in `data/setnet` (not committed). Scored with `experiments/set_net_compare.py`; brackets are bootstrap 95% over boards.
