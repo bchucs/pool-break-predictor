@@ -330,3 +330,10 @@ When a decision is reversed, add a new entry that points back to the old one rat
 - **Package:** `vision/colab/data3d_any.zip`, with photos shrunk from 1600 to 1280 px, the largest size any model trains at. Seeds are recorded (seed 100, chunks of 200), so the originals can be rendered again.
 - **Result:** all 20,000 rendered (18,000 train, 2,000 val, every image labeled for pockets, sights and balls). The zip is 5.4 GB. The Spot VM was reclaimed once, after the render had finished.
 - **Training settings:** 40 epochs for pockets and balls (was 80 on 5,000 images), 15 for sights. More images per epoch, so still about twice the training steps for the first two.
+
+### Vision: train on Kaggle after Colab's free GPU time ran out
+- **Decision (2026-12-29, boris chose Kaggle):** the three vision models train on Kaggle with `vision/kaggle/train_pool_vision.ipynb`, run from the command line by `vision/kaggle/kaggle.sh`. The data goes up once as a private dataset; the Colab progress in Drive (`runs_any`) goes up as a second one, and each model continues from the copy that got furthest.
+- **Why Kaggle:** free, and a "Save & Run All" run keeps going with the Mac off, unlike Colab, which stopped when the Mac slept. Kaggle's docs (Dec 2026) give 12 hours per run, 20 GB of saved output in `/kaggle/working`, and a T4 or P100 GPU; the weekly GPU allowance is not on the docs page (forum posts say about 30 hours).
+- **Limits handled:** Kaggle keeps nothing from a run that passes 12 hours, so the notebook stops starting epochs after about 11 hours and saves a resumable `last.pt`; `kaggle.sh fetch`, `progress`, `train` carry it on. Resuming points the checkpoint at the new data and output folders, since it holds Colab's paths. Tested on the Mac with a small copy of the data: a Colab-style checkpoint continued from epoch 3, and a forced early stop continued in a second run.
+- **Tradeoff:** one T4 of the two Kaggle offers, and 4 CPU cores, so data loading may be slower than on Colab. Two GPUs would need multi-GPU training, which the early-stop check doesn't support. Each new run re-copies the 5.4 GB of data, a few minutes.
+

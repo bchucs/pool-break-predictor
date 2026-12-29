@@ -45,6 +45,13 @@ uv run python train_yolo.py out/data3d/pockets/data.yaml --pose --model yolo11n-
 uv run python train_yolo.py out/data3d/balls/data.yaml --model yolo11n.pt --epochs 80 --scale 0.15 --name balls
 ```
 
+For the 20,000-render set (`colab/data3d_any.zip`) there are two notebooks that
+train all three models: `colab/train_pool_vision.ipynb` for Google Colab, and
+`kaggle/train_pool_vision.ipynb` for Kaggle, started from the command line with
+`kaggle/kaggle.sh` (`data` once, then `train`; `fetch`, `progress`, `train` to
+carry on after Kaggle's 12-hour limit). Both continue from the last saved epoch,
+including progress copied over from the other one.
+
 The raw photos also get labels for the rail's sights (the dots or diamonds), for
 a third detector. `dots.py` fits the table to the pockets and sights together
 (`pipeline.py --dot-weights`), and uses the pockets alone when a table has none.
