@@ -344,3 +344,13 @@ When a decision is reversed, add a new entry that points back to the old one rat
 - **Limits handled:** Kaggle keeps nothing from a run that passes 12 hours, so the notebook stops starting epochs after about 11 hours and saves a resumable `last.pt`; `kaggle.sh fetch`, `progress`, `train` carry it on. Resuming points the checkpoint at the new data and output folders, since it holds Colab's paths. Tested on the Mac with a small copy of the data: a Colab-style checkpoint continued from epoch 3, and a forced early stop continued in a second run.
 - **Tradeoff:** one T4 of the two Kaggle offers, and 4 CPU cores, so data loading may be slower than on Colab. Two GPUs would need multi-GPU training, which the early-stop check doesn't support. Each new run re-copies the 5.4 GB of data, a few minutes.
 
+
+### Vision: on Kaggle, read the training images in place instead of copying them
+
+**Decision (2026-12-30, boris approved):** The Kaggle notebook no longer copies the 20,000 images out of the read-only input folder. It copies only the label files and the yaml files to `/tmp`, and puts a link to each image there. The dot set links to the pocket images and keeps its own labels. Before it decides, the notebook measures how fast it can read 200 input images. Below 150 images per second it copies the images as before.
+
+**Why:** The first Kaggle run used 82 minutes of its 12-hour limit to copy the images, before any training. Links take seconds. YOLO needs the labels and its label cache in a folder it can write, so the labels are still copied.
+
+**Tradeoffs:** The models, labels and training settings do not change. Reads from the Kaggle input folder can be slower than from the local disk, and that could make each epoch slower. The speed check catches a very slow input folder, but not a small slowdown. Watch the epoch time in the first run.
+
+**Also:** the first Kaggle run failed because the account had no verified phone number, so Kaggle gave it no GPU and no Internet. The notebook now stops in its first minutes when either one is missing.
