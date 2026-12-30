@@ -22,12 +22,18 @@ KERNEL=$KAGGLE_USER/pool-vision-train
 meta() {  # folder slug
   printf '{"title": "%s", "id": "%s/%s", "licenses": [{"name": "CC0-1.0"}]}\n' "$2" "$KAGGLE_USER" "$2" > "$1/dataset-metadata.json"
 }
-ready() { kaggle datasets status "$1" 2>&1 | grep -qi ready; }
+ready() {  # the status call can answer 403 for a dataset you own, so also try listing its files
+  kaggle datasets status "$1" 2>&1 | grep -qi ready || kaggle datasets files "$1" >/dev/null 2>&1
+}
 wait_ready() {  # Kaggle processes an upload for a while before a notebook can use it
   for _ in $(seq 120); do
     s=$(kaggle datasets status "$1" 2>&1 || true)
     echo "  $1: $s"
-    case "$s" in *[Rr]eady*) return 0 ;; *rror*) return 1 ;; esac
+    case "$s" in
+      *[Rr]eady*) return 0 ;;
+      *"Client Error"*) kaggle datasets files "$1" >/dev/null 2>&1 && { echo "  its files are listed, so it's ready"; return 0; } ;;
+      *rror*) return 1 ;;
+    esac
     sleep 30
   done
   echo "Still not ready after an hour; check https://www.kaggle.com/datasets/$1"; return 1
