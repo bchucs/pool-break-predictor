@@ -21,6 +21,9 @@ Tables in the dataset are 7 and 9 ft. Everything here is in table proportions,
 so the size doesn't matter for pockets or sights. On the flattened table a
 9 ft table's balls come out smaller (about 22 instead of 28 px); the boxes are
 sized from each photo's own labels, not the 7 ft ball size.
+
+Validation is whole events, not random photos (VAL_EVENTS below): frames from one
+event share the table, camera and room, so they are near twins even across matches.
 """
 
 from __future__ import annotations
@@ -43,6 +46,16 @@ SD = np.array([LAYOUT_SD[0], LAYOUT_SD[1], 0.002, 0.002])
 
 # their class ids -> ours
 THEIR = {0: "eight", 1: "cue", 2: "dot", 3: "solid", 4: "stripe"}
+# Photo numbers held out for validation, sorted by eye from scoreboards, tables and rooms.
+# The rest is the Predator World 8-Ball Championship and one APA event in a carpeted ballroom.
+VAL_EVENTS = {
+    "APA, Triple Threat v Regulators": [3, 4, 5, 6, 7, 87],
+    "APA, green table from above on a plain floor": [59, 60, 62, 63, 64, 65, 66, 67, 68, 70, 71],
+    "APA 8-Ball Classic, Cockrum v Burgess": [189, 190, 191, 192, 193, 194],
+    "US Open 2023": [72, 73, 76, 77, 79, 80, 81, 82, 83, 84],
+    "Kozoom, Szewczyk v Filler": [100, 101, 102, 103],
+}
+VAL = {str(i) for ids in VAL_EVENTS.values() for i in ids}
 BALL_CLASSES = ["cue", "eight", "solid", "stripe"]  # same order as render3d_data.py
 
 
@@ -231,8 +244,11 @@ def cmd_build(a):
     fixes = json.loads((root / "fixes.json").read_text()) if (root / "fixes.json").exists() else {}
     for kind in ("pockets", "dots", "balls"):
         for d in ("images", "labels"):
-            (out / kind / d / "train").mkdir(parents=True, exist_ok=True)
-    kept = dropped = 0
+            for split in ("train", "val"):
+                (out / kind / d / split).mkdir(parents=True, exist_ok=True)
+                for old in (out / kind / d / split).glob("p2p_*"):  # so no photo stays behind in the other split
+                    old.unlink()
+    kept, dropped = {"train": 0, "val": 0}, 0
     sizes = []
     for name in meta["names"]:
         six = fixes[name] if name in fixes else (meta["fits"][name] or {}).get("six")
@@ -245,19 +261,20 @@ def cmd_build(a):
         six = np.asarray(six, float)
         kp = order_keypoints(six[:4], six[4:])
         stem = Path(name).stem.split("_png")[0]
+        split = "val" if stem in VAL else "train"
         # pockets: same format as render3d_data.py
         vis = ((kp[:, 0] >= 0) & (kp[:, 0] < w) & (kp[:, 1] >= 0) & (kp[:, 1] < h)).astype(int) * 2
         pad = 0.03 * w
         x0, y0 = np.clip(kp.min(0) - pad, 0, [w, h])
         x1, y1 = np.clip(kp.max(0) + pad, 0, [w, h])
         kps = " ".join(f"{x / w:.6f} {y / h:.6f} {v}" for (x, y), v in zip(kp, vis))
-        cv2.imwrite(str(out / "pockets/images/train" / f"p2p_{stem}.jpg"), img, [cv2.IMWRITE_JPEG_QUALITY, 92])
-        (out / "pockets/labels/train" / f"p2p_{stem}.txt").write_text(
+        cv2.imwrite(str(out / f"pockets/images/{split}" / f"p2p_{stem}.jpg"), img, [cv2.IMWRITE_JPEG_QUALITY, 92])
+        (out / f"pockets/labels/{split}" / f"p2p_{stem}.txt").write_text(
             f"0 {(x0 + x1) / 2 / w:.6f} {(y0 + y1) / 2 / h:.6f} {(x1 - x0) / w:.6f} {(y1 - y0) / h:.6f} {kps}\n")
         # dots: their boxes, class 0
-        (out / "dots/images/train" / f"p2p_{stem}.jpg").unlink(missing_ok=True)
-        (out / "dots/images/train" / f"p2p_{stem}.jpg").hardlink_to(out / "pockets/images/train" / f"p2p_{stem}.jpg")
-        (out / "dots/labels/train" / f"p2p_{stem}.txt").write_text(
+        (out / f"dots/images/{split}" / f"p2p_{stem}.jpg").unlink(missing_ok=True)
+        (out / f"dots/images/{split}" / f"p2p_{stem}.jpg").hardlink_to(out / f"pockets/images/{split}" / f"p2p_{stem}.jpg")
+        (out / f"dots/labels/{split}" / f"p2p_{stem}.txt").write_text(
             "".join(f"0 {x:.6f} {y:.6f} {bw:.6f} {bh:.6f}\n" for c, x, y, bw, bh in lab if c == "dot"))
         # balls: flatten like the pipeline, move each box center with it, size boxes from their own boxes
         H = homography_from_keypoints(kp)
@@ -272,15 +289,15 @@ def cmd_build(a):
             sizes.append(r)
             if 0 <= u[0, 0] < WARP_W and 0 <= u[0, 1] < WARP_H:
                 lines.append(f"{BALL_CLASSES.index(c)} {u[0, 0] / WARP_W:.6f} {u[0, 1] / WARP_H:.6f} {2 * r / WARP_W:.6f} {2 * r / WARP_H:.6f}\n")
-        cv2.imwrite(str(out / "balls/images/train" / f"p2p_{stem}.jpg"), warp, [cv2.IMWRITE_JPEG_QUALITY, 92])
-        (out / "balls/labels/train" / f"p2p_{stem}.txt").write_text("".join(lines))
-        kept += 1
+        cv2.imwrite(str(out / f"balls/images/{split}" / f"p2p_{stem}.jpg"), warp, [cv2.IMWRITE_JPEG_QUALITY, 92])
+        (out / f"balls/labels/{split}" / f"p2p_{stem}.txt").write_text("".join(lines))
+        kept[split] += 1
     names = "\n".join(f"  {i}: '{n}'" for i, n in enumerate(BALL_CLASSES))
-    (out / "pockets/data.yaml").write_text(f"path: {out.resolve() / 'pockets'}\ntrain: images/train\nval: images/train\nkpt_shape: [6, 3]\nnames:\n  0: 'table'\n")
-    (out / "dots/data.yaml").write_text(f"path: {out.resolve() / 'dots'}\ntrain: images/train\nval: images/train\nnames:\n  0: 'dot'\n")
-    (out / "balls/data.yaml").write_text(f"path: {out.resolve() / 'balls'}\ntrain: images/train\nval: images/train\nnames:\n{names}\n")
+    (out / "pockets/data.yaml").write_text(f"path: {out.resolve() / 'pockets'}\ntrain: images/train\nval: images/val\nkpt_shape: [6, 3]\nnames:\n  0: 'table'\n")
+    (out / "dots/data.yaml").write_text(f"path: {out.resolve() / 'dots'}\ntrain: images/train\nval: images/val\nnames:\n  0: 'dot'\n")
+    (out / "balls/data.yaml").write_text(f"path: {out.resolve() / 'balls'}\ntrain: images/train\nval: images/val\nnames:\n{names}\n")
     (out / "CREDITS.md").write_text(__doc__.split("\n\n")[1] + "\n\nLicensed CC BY 4.0. Pocket keypoints and the flattened ball images were made by us from their labels.\n")
-    print(f"{kept} photos written, {dropped} dropped; flattened ball radius median {np.median(sizes):.1f} px "
+    print(f"{kept['train']} train and {kept['val']} val photos written, {dropped} dropped; flattened ball radius median {np.median(sizes):.1f} px "
           f"(a 7 ft table's balls are {0.028575 * 500:.1f})")
 
 

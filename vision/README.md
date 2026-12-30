@@ -68,8 +68,10 @@ pockets fitted from their rail sight labels. Download `8-Ball-Pool-3.zip` from
 github.com/viktorseba/pix2pockets, unzip it into `out/pix2pockets/raw`, then
 `uv run python pix2pockets_data.py fit out/pix2pockets/raw/8-Ball-Pool-3` (draws
 contact sheets in `out/pix2pockets/sheets` to check) and
-`uv run python pix2pockets_data.py build out/pix2pockets`. Add the folders in
-`out/pix2pockets/data` to the train lists when training.
+`uv run python pix2pockets_data.py build out/pix2pockets`. Add the `images/train` folders in
+`out/pix2pockets/data` to the train lists and the `images/val` folders to the val
+lists. Validation holds out whole events (`VAL_EVENTS`), because frames from one
+event are near twins; never split these photos at random.
 
 The older 2D painter (`synth.py`, `pocket_data.py`, `yolo_data.py`) still works
 but looks nothing like a real table; it's kept for quick tests only.

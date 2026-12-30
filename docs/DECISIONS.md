@@ -16,6 +16,13 @@ When a decision is reversed, add a new entry that points back to the old one rat
 
 ## 2026-12-29
 
+### Vision: pix2pockets validation holds out whole events (boris: "Yes" to holding out whole matches)
+- **Problem:** the pix2pockets `data.yaml` files used the training photos as validation, so a score there would mean nothing. A random split would leak: at least 144 of the 247 photos have a near twin.
+- **Decision:** `vision/pix2pockets_data.py build` writes separate train (208) and val (37) photos. Val is every photo from the US Open 2023, Kozoom, two APA events and a set of overhead APA frames (`VAL_EVENTS`). Train is the Predator World 8-Ball Championship and one APA ballroom event.
+- **Why events and not just matches:** Predator matches share one table, camera and room, so frames from different matches still look almost the same (thumbnail correlation up to 0.998). Between the train and val photos the highest is 0.71.
+- **Alternatives:** a random split (leaks); by match only (keeps twins on both sides).
+- **Tradeoff:** training loses its most varied photos, and 37 val photos give a rough score. Photos were sorted by eye. After settings are chosen, a final model could train on all 245, but then has no real-photo validation score.
+
 ### Pick command uses the averaged set network (boris: "Yes for both", to the switch and to the open-table merge)
 - **Decision:** `experiments/pick_group.py` now uses `models/setnet_avg5_20261229.pt`, the five set network runs averaged, packed by `experiments/pick_net.py`. PyTorch joins the main environment. `--model` still takes the old GBM file.
 - **Why:** on the 999 clean boards its correlation is 0.394 against 0.338 for the old model, difference +0.056 [+0.026, +0.085], and it is right more often on its surest half (73% against 69%). Over all boards it is right 63.1% against 62.0%, a difference that could be luck (+1.1 points [-1.6, +3.7]). Details in the 2026-12-28 entry on the averaged network.
