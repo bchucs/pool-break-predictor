@@ -354,3 +354,11 @@ When a decision is reversed, add a new entry that points back to the old one rat
 **Tradeoffs:** The models, labels and training settings do not change. Reads from the Kaggle input folder can be slower than from the local disk, and that could make each epoch slower. The speed check catches a very slow input folder, but not a small slowdown. Watch the epoch time in the first run.
 
 **Also:** the first Kaggle run failed because the account had no verified phone number, so Kaggle gave it no GPU and no Internet. The notebook now stops in its first minutes when either one is missing.
+
+### Predictor: 30-board test against boris's own picks
+- **Decision (2026-12-30, boris: "Do the minimal work necessary"):** boris picked solids or stripes on 30 clean test boards from a PDF, without seeing the predictor's pick or the label. The mix was 10 clear boards (strong pick, label agrees, label gap of 6+ games of 32), 10 conflict boards (same label gap, predictor picks the other group) and 10 toss-ups (toss-up level, label gap of 2 games or less). Breaks with a scratch were left out, because their labels allow the cue ball anywhere.
+- **Alternatives:** 30 random boards; a web page to enter the picks.
+- **Tradeoff:** the mix gives more useful differences than random boards, but no fair overall agreement rate. 30 boards show examples, not percentages.
+- **Result:** clear boards: boris agreed on 8 of 10 (7 of the 8 he was sure about). Conflict boards: 5 with the labels, 5 with the predictor. Toss-ups: 4 of 10 with the predictor, and he was sure on 5.
+- **Reading:** no sign of a large systematic gap in the bot, but the test is too small to exclude one. boris was sure and the label clearly went the other way on boards 10, 13, 23 and 28 (seeds 53799, 32833, 40026, 58111). His reasons for these are not known yet. Labels are noisy too: the standard error of a 32-game label gap is about 12 points.
+- **Files:** `data/board_test/` (boards.pdf, key.csv, picks.csv), on the Mac only.
